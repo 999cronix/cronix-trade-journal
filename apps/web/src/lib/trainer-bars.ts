@@ -1,0 +1,69 @@
+export interface Bar {
+  timestamp: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  [key: string]: unknown; // matches klinecharts' KLineData
+}
+
+// Bucket size in ms for each supported timeframe. Crypto base data is 5m,
+// index base data is 1m — so the sub-5m keys only apply to indices.
+export const TF_MS: Record<string, number> = {
+  "1m": 60_000,
+  "2m": 120_000,
+  "3m": 180_000,
+  "4m": 240_000,
+  "5m": 300_000,
+  "15m": 900_000,
+  "30m": 1_800_000,
+  "1h": 3_600_000,
+  "4h": 14_400_000,
+  "1d": 86_400_000,
+};
+
+// klinecharts period for a timeframe key.
+export const TF_PERIOD: Record<string, { type: "minute" | "hour" | "day"; span: number }> = {
+  "1m": { type: "minute", span: 1 },
+  "2m": { type: "minute", span: 2 },
+  "3m": { type: "minute", span: 3 },
+  "4m": { type: "minute", span: 4 },
+  "5m": { type: "minute", span: 5 },
+  "15m": { type: "minute", span: 15 },
+  "30m": { type: "minute", span: 30 },
+  "1h": { type: "hour", span: 1 },
+  "4h": { type: "hour", span: 4 },
+  "1d": { type: "day", span: 1 },
+};
+
+// Roll base bars up to a coarser timeframe. Buckets align to the UTC epoch grid.
+// `baseMs` is the source interval (300_000 for crypto 5m, 60_000 for index 1m);
+// timeframes at or below it are returned untouched.
+export function aggregate(bars: Bar[], tf: string, baseMs = TF_MS["5m"]!): Bar[] {
+  const bucket = TF_MS[tf];
+  if (!bucket || bucket <= baseMs) return bars;
+  const out: Bar[] = [];
+  let cur: Bar | null = null;
+  for (const b of bars) {
+    const t = Math.floor(b.timestamp / bucket) * bucket;
+    if (!cur || cur.timestamp !== t) {
+      if (cur) out.push(cur);
+      cur = {
+        timestamp: t,
+        open: b.open,
+        high: b.high,
+        low: b.low,
+        close: b.close,
+        volume: b.volume,
+      };
+    } else {
+      cur.high = Math.max(cur.high, b.high);
+      cur.low = Math.min(cur.low, b.low);
+      cur.close = b.close;
+      cur.volume += b.volume;
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
+}

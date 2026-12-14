@@ -1,0 +1,33 @@
+{
+  "name": "cronix-trade-journal",
+  "private": true,
+  "description": "Self-hosted trading journal with trade plans, rule checks, analytics and replay practice.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/999cronix/cronix-trade-journal.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@11.0.8",
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "build": "pnpm --filter web build",
+    "start": "pnpm --filter web start",
+    "preview": "pnpm build && pnpm start",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "data:update": "node apps/web/scripts/data-update.mjs",
+    "typecheck": "pnpm -r --parallel typecheck",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0",
+    "prettier": "^3.6.0",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

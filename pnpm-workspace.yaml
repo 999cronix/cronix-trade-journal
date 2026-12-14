@@ -1,0 +1,17 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+allowBuilds:
+  esbuild: true
+  better-sqlite3: true
+ignoredOptionalDependencies:
+  - sharp
+minimumReleaseAgeExclude:
+  - "@ai-sdk/openai@4.0.64"
+  - "@ai-sdk/provider-utils@5.0.38"
+  - "@ai-sdk/provider@4.0.12"
+overrides:
+  postcss@<8.5.23: ">=8.5.23"
+  undici@<7.30.1: ">=7.30.1"
+  zod: "^4.6.6"
+  source-map-js@<1.2.2: ">=1.2.2"

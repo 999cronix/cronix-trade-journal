@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "weeks": [
+    {
+      "id": "w01",
+      "title": "Sample week",
+      "topics": ["L-T1"]
+    }
+  ],
+  "units": [
+    {
+      "id": "w01-1",
+      "week": "w01",
+      "kind": "micro",
+      "day": 1,
+      "title": "Sample unit",
+      "goal": "Show the learn page format.",
+      "minutes": 10,
+      "topics": ["L-T1"],
+      "coreIdea": {
+        "by": "PA",
+        "text": "Replace this with your own curriculum."
+      },
+      "sources": ["sample"],
+      "cards": [
+        {
+          "id": "w01-1-c1",
+          "q": "Sample question 1?",
+          "a": "Sample answer.",
+          "source": "sample"
+        },
+        {
+          "id": "w01-1-c2",
+          "q": "Sample question 2?",
+          "a": "Sample answer.",
+          "source": "sample"
+        }
+      ],
+      "exercises": [
+        {
+          "type": "reflection",
+          "prompt": "Write one sentence about your last trade.",
+          "symbols": []
+        }
+      ],
+      "prereq": [],
+      "playbookRef": null,
+      "v3": null,
+      "mentorSections": []
+    }
+  ]
+}
