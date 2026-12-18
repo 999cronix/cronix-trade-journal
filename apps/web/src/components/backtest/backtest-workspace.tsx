@@ -12,6 +12,7 @@ import { cn, fmtMoney, fmtPercent, pnlClass } from "@/lib/utils";
 import { postJson, useApi } from "@/lib/use-api";
 import { purgeDrawings, removeDrawings } from "./drawings";
 import { BLIND_KEY } from "@/lib/backtest-practice";
+import { createCursorSaver } from "@/lib/backtest-cursor-saver";
 import { WrapUpDialog } from "./deliberate-practice-bar";
 import { StartScreen } from "./start-screen";
 import { StrategyReport } from "./strategy-report";
@@ -66,6 +67,7 @@ export function BacktestWorkspace() {
 
   const open = (id: string) => router.push(`${pathname}?session=${id}`, { scroll: false });
   const home = () => {
+    void saver.flush();
     refreshList();
     router.push(pathname, { scroll: false });
   };
@@ -74,27 +76,50 @@ export function BacktestWorkspace() {
     refreshList();
   };
 
-  // replay head / timeframe are saved a moment after the last move
-  const cursorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastCursor = useRef<{ cursorAt: number; timeframe: string } | null>(null);
+  // replay head / timeframe are saved a moment after the last move, and at once when the user
+  // leaves (BT-05); a failed save is shown instead of swallowed
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const saverRef = useRef<ReturnType<typeof createCursorSaver> | null>(null);
+  if (!saverRef.current)
+    saverRef.current = createCursorSaver({
+      delayMs: 1200,
+      onError: setSaveError,
+      save: async (id, cursor) => {
+        // keepalive lets the request outlive a closing tab
+        const response = await fetch(`/api/backtest/sessions/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(cursor),
+          keepalive: true,
+        });
+        if (!response.ok) {
+          const data = (await response.json().catch(() => ({}))) as { error?: string };
+          throw new Error(data.error ?? `Request failed (${response.status})`);
+        }
+      },
+    });
+  const saver = saverRef.current;
+  useEffect(() => {
+    const leave = () => void saver.flush();
+    const hidden = () => document.visibilityState === "hidden" && leave();
+    window.addEventListener("pagehide", leave);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      document.removeEventListener("visibilitychange", hidden);
+      leave();
+    };
+  }, [saver]);
   const onCursor = (cursorAt: number, timeframe: string) => {
-    if (!session) return;
-    lastCursor.current = { cursorAt, timeframe };
-    if (cursorTimer.current) clearTimeout(cursorTimer.current);
-    const id = session.id;
-    cursorTimer.current = setTimeout(() => {
-      void postJson(`/api/backtest/sessions/${id}`, { cursorAt, timeframe }, "PATCH").catch(
-        () => {},
-      );
-    }, 1200);
+    if (session) saver.push(session.id, { cursorAt, timeframe });
   };
   // saved together with the replay head, so a market switch reopens at the same moment
   const onSettings = async (change: Settings) => {
     if (!session) return;
-    if (cursorTimer.current) clearTimeout(cursorTimer.current);
+    saver.cancel();
     await postJson(
       `/api/backtest/sessions/${session.id}`,
-      { ...change, ...lastCursor.current },
+      { ...change, ...saver.last() },
       "PATCH",
     ).catch(() => {});
     refreshAll();
@@ -110,12 +135,8 @@ export function BacktestWorkspace() {
 
   const finishSession = async (notes: string) => {
     if (!session) return;
-    if (cursorTimer.current) clearTimeout(cursorTimer.current);
-    await postJson(
-      `/api/backtest/sessions/${session.id}`,
-      { notes, ...lastCursor.current },
-      "PATCH",
-    );
+    saver.cancel();
+    await postJson(`/api/backtest/sessions/${session.id}`, { notes, ...saver.last() }, "PATCH");
     setWrapUp(false);
     home();
   };
@@ -211,6 +232,15 @@ export function BacktestWorkspace() {
           }
         />
         <div className="space-y-3 p-3">
+          {saveError && (
+            <p
+              role="alert"
+              className="rounded-lg border border-loss/50 bg-loss/10 px-3 py-2 text-meta text-loss-text"
+            >
+              Replay-Position nicht gespeichert: {saveError}. Die nächste Bewegung versucht es
+              erneut.
+            </p>
+          )}
           <div className="h-[calc(100dvh-136px)] min-h-[560px] lg:h-[calc(100dvh-80px)]">
             {session ? (
               <ReplayTrainer

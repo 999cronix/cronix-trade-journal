@@ -10,6 +10,11 @@ import { Input } from "@/components/ui/input";
 import { OptionSelect } from "@/components/ui/option-select";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  PlaybookExpectancyBlock,
+  type PlaybookExpectancy,
+  type PlaybookReference,
+} from "@/components/playbook-expectancy";
+import {
   DIRECTIONS,
   SAMPLE_PROOF_MIN,
   completenessOf,
@@ -38,6 +43,8 @@ export interface PlaybookRecord {
   tradeCount: number;
   cleanReps: number;
   backtestCount: number;
+  expectancy: PlaybookExpectancy;
+  references: PlaybookReference[];
 }
 
 /** Patch keys that change the rules themselves (the page asks first when the sample is small). */
@@ -262,6 +269,11 @@ export function PlaybookCard({
             </p>
           )}
         </div>
+
+        <PlaybookExpectancyBlock
+          expectancy={playbook.expectancy}
+          references={playbook.references}
+        />
 
         {editing ? (
           <div className="space-y-2">

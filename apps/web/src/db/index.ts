@@ -24,10 +24,11 @@ export const dataDir = (): string => process.env.JOURNAL_DATA_DIR ?? join(proces
  *  11  reflection_entries (PKG-15)
  *  12  trade_plans plan grammar columns (PKG-11)
  *  13  backtest_sessions fill model / fees / slippage, backtest_trades.gross_pnl (PKG-19)
+ *  14  backtest_trades.is_reference (PKG-19b playbook bridge)
  * A later change adds its column to `COLUMN_MIGRATIONS` (and to the CREATE in bootstrap.ts and to
  * schema.ts), and raises this number.
  */
-export const SCHEMA_VERSION = 13;
+export const SCHEMA_VERSION = 14;
 
 /** Adds a column to an existing table; a table that does not exist yet gets it from its CREATE. */
 export function ensureColumn(
@@ -113,6 +114,7 @@ export const COLUMN_MIGRATIONS = [
   ["backtest_trades", "emotion", "TEXT"],
   ["backtest_trades", "followed_plan", "INTEGER"],
   ["backtest_trades", "exits_json", "TEXT"],
+  ["backtest_trades", "is_reference", "INTEGER NOT NULL DEFAULT 0"],
   ["playbooks", "direction", "TEXT NOT NULL DEFAULT 'both'"],
   ["playbooks", "market_regime", "TEXT NOT NULL DEFAULT ''"],
   ["playbooks", "prerequisites_json", "TEXT NOT NULL DEFAULT '[]'"],

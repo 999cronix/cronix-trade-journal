@@ -1,10 +1,13 @@
 import { safeJsonParse } from "@/lib/safe-json";
 import { FOCUS_SETUP_MAX, isCleanRep, playbookBodyError } from "@/lib/playbook-templates";
 import { asc, eq } from "drizzle-orm";
+import { tradeR } from "@cronix/journal-core";
 import { backtestTrades, db, playbooks, trades, tradeRuleChecks } from "@/db";
 import { RequestError, handler, ok, requireValue } from "@/server/api";
 import { readJsonBody, type LooseBody } from "@/server/validation";
 import { newId, nowIso } from "@/server/ids";
+import { queryTrades } from "@/server/trades-query";
+import { compareBacktestLive, type ComparableTrade } from "@/lib/backtest-vs-live";
 
 export const GET = handler(() => {
   const rows = db.select().from(playbooks).orderBy(asc(playbooks.createdAt)).all();
@@ -23,12 +26,41 @@ export const GET = handler(() => {
     checksByTrade.set(key, [...(checksByTrade.get(key) ?? []), check]);
   }
   const backtestCount = new Map<string, number>();
-  for (const bt of db
-    .select({ playbookId: backtestTrades.playbookId })
+  const backtestByBook = new Map<string, ComparableTrade[]>();
+  const referencesByBook = new Map<string, (typeof referenceRows)[number][]>();
+  const referenceRows = db
+    .select({
+      id: backtestTrades.id,
+      sessionId: backtestTrades.sessionId,
+      playbookId: backtestTrades.playbookId,
+      isReference: backtestTrades.isReference,
+      contract: backtestTrades.contract,
+      direction: backtestTrades.direction,
+      entryAt: backtestTrades.entryAt,
+      r: backtestTrades.r,
+      pnl: backtestTrades.pnl,
+    })
     .from(backtestTrades)
-    .all()) {
-    if (bt.playbookId)
-      backtestCount.set(bt.playbookId, (backtestCount.get(bt.playbookId) ?? 0) + 1);
+    .all();
+  for (const bt of referenceRows) {
+    if (!bt.playbookId) continue;
+    backtestCount.set(bt.playbookId, (backtestCount.get(bt.playbookId) ?? 0) + 1);
+    backtestByBook.set(bt.playbookId, [
+      ...(backtestByBook.get(bt.playbookId) ?? []),
+      { direction: bt.direction === "LONG" ? "long" : "short", pnl: bt.pnl, r: bt.r },
+    ]);
+    if (bt.isReference)
+      referencesByBook.set(bt.playbookId, [...(referencesByBook.get(bt.playbookId) ?? []), bt]);
+  }
+  // live side of the comparison: closed live trades per playbook, in R (BT-87: never mixed)
+  const liveByBook = new Map<string, ComparableTrade[]>();
+  for (const t of queryTrades({}).trades) {
+    const book = t.annotations?.playbook;
+    if (!book || t.status === "open") continue;
+    liveByBook.set(book, [
+      ...(liveByBook.get(book) ?? []),
+      { direction: t.direction, pnl: t.netPnl, r: tradeR(t) },
+    ]);
   }
   return ok({
     playbooks: rows.map(({ rulesJson, prerequisitesJson, triggersJson, mistakesJson, ...row }) => {
@@ -51,6 +83,15 @@ export const GET = handler(() => {
         tradeCount: tradeCount.get(row.id) ?? 0,
         cleanReps,
         backtestCount: backtestCount.get(row.id) ?? 0,
+        // Backtest expectancy next to live expectancy, both in R (shared with Reports)
+        expectancy: (({ backtest, live, verdict }) => ({
+          backtest: backtest.all,
+          live: live.all,
+          verdict,
+        }))(compareBacktestLive(backtestByBook.get(row.id) ?? [], liveByBook.get(row.id) ?? [])),
+        references: (referencesByBook.get(row.id) ?? []).map(
+          ({ playbookId: _p, isReference: _i, ...ref }) => ref,
+        ),
       };
     }),
   });
