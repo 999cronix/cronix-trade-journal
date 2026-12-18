@@ -96,3 +96,9 @@ export function timeframesAbove(tf: string): string[] {
   const main = TF_MS[tf] ?? 0;
   return MTF_CHOICES.filter((t) => TF_MS[t]! > main);
 }
+
+/** BT-89: true when no bar of the (time-sorted) chart data lies after the replay cursor. */
+export function chartWithinCursor(bars: Bar[], cursor: number): boolean {
+  const last = bars[bars.length - 1];
+  return !last || last.timestamp <= cursor;
+}

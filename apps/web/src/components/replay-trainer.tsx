@@ -32,6 +32,7 @@ import {
   TF_MS,
   TF_PERIOD,
   timeframesAbove,
+  chartWithinCursor,
 } from "@/lib/trainer-bars";
 import { computeLevels, NO_LEVELS, type LevelGroups } from "@/lib/trainer-levels";
 import { EMOTIONS } from "@/lib/trade-plan";
@@ -87,6 +88,7 @@ import {
 } from "./backtest/chart-overlays";
 import { IndicatorBadge, PracticeBanner, SetupTag } from "./backtest/deliberate-practice-bar";
 import { drawingsKey } from "./backtest/drawings";
+import { dropDrawingsAfter } from "@/lib/trainer-drawings";
 import { DrawingSettings, type EditedDrawing } from "./backtest/drawing-settings";
 import {
   AREA_OVERLAYS,
@@ -211,6 +213,8 @@ function blindStyle(chart: ReturnType<typeof import("klinecharts").init> | null,
     // the candle tooltip's first line is the date: blind mode drops it, normal mode restores it
     candle: {
       tooltip: {
+        // the title carries the contract ("US100 · 5m"): blind mode shows a neutral name
+        title: { template: blind ? "Chart · {period}" : "{ticker} · {period}" },
         legend: {
           template: blind ? legend : [{ title: "time", value: "{time}" }, ...legend],
         },
@@ -305,6 +309,8 @@ export function ReplayTrainer({
   const chart2Ref = useRef<ReturnType<typeof import("klinecharts").init> | null>(null);
   const raw2Ref = useRef<Bar[]>([]);
   const tf2BarsRef = useRef<Bar[]>([]);
+  // zoom and scroll offset of the second chart, kept while it is switched off and on again
+  const view2Ref = useRef<{ space: number; offset: number } | null>(null);
 
   // trading state lives in refs (read by chart callbacks); `bump` re-renders the panel
   const orderRef = useRef<Pending | null>(null);
@@ -660,6 +666,7 @@ export function ReplayTrainer({
         stopPlay();
       }
       shownRef.current = Math.max(1, n);
+      const prevHead = cursorRef.current;
       cursorRef.current = rawRef.current[shownRef.current - 1]!.timestamp;
       refreshLevels();
       chart.setSymbol({ ticker: symbol, pricePrecision: 2, volumePrecision: 0 });
@@ -669,7 +676,8 @@ export function ReplayTrainer({
       chart.setOffsetRightDistance?.(RIGHT_PAD);
       setTimeout(() => {
         chart.scrollToRealTime?.();
-        if (!keep) restoreDrawings();
+        // a jump back in time must not bring back drawings made after the new head (BT-89)
+        if (!keep) restoreDrawings(cursorRef.current < prevHead ? cursorRef.current : undefined);
         drawBox();
         bump();
       }, 0);
@@ -688,6 +696,12 @@ export function ReplayTrainer({
     }
   }
 
+  function applyView2(chart: NonNullable<typeof chart2Ref.current>) {
+    const view = view2Ref.current;
+    chart.setBarSpace(view?.space ?? BAR_SPACE);
+    if (view) chart.setOffsetRightDistance?.(view.offset);
+  }
+
   function load2() {
     const chart = chart2Ref.current;
     if (!chart) return;
@@ -695,7 +709,7 @@ export function ReplayTrainer({
       chart.setSymbol({ ticker: symbol, pricePrecision: 2, volumePrecision: 0 });
       chart.setPeriod(TF_PERIOD[mtfRef.current]!);
       sync2();
-      chart.setBarSpace(BAR_SPACE);
+      applyView2(chart);
       return;
     }
     const other = otherIndex(symbol);
@@ -715,7 +729,7 @@ export function ReplayTrainer({
         chart.setSymbol({ ticker: other, pricePrecision: 2, volumePrecision: 0 });
         chart.setPeriod(TF_PERIOD[tfRef.current]!);
         sync2();
-        chart.setBarSpace(BAR_SPACE);
+        applyView2(chart);
       })
       .catch(() => {});
   }
@@ -914,6 +928,11 @@ export function ReplayTrainer({
     }
     const el = box2Ref.current;
     return () => {
+      if (chart)
+        view2Ref.current = {
+          space: chart.getBarSpace().bar,
+          offset: chart.getOffsetRightDistance(),
+        };
       if (el) kc.dispose(el);
       chart2Ref.current = null;
     };
@@ -1028,10 +1047,11 @@ export function ReplayTrainer({
     h.past.push(h.current);
     applySnapshot(next);
   }
-  function restoreDrawings() {
+  function restoreDrawings(upTo?: number) {
     try {
-      const raw = localStorage.getItem(drawKey);
+      let raw = localStorage.getItem(drawKey);
       histRef.current = { past: [], future: [], current: "[]" };
+      if (raw && upTo !== undefined) raw = dropDrawingsAfter(raw, upTo).json;
       if (raw) applySnapshot(raw);
       else syncHist();
     } catch {
@@ -1961,13 +1981,17 @@ export function ReplayTrainer({
     // right after the first paint, because encoding it blocks the page for a few hundred ms
     posRef.current = null;
     const wantShot = latest.current.screenshots;
+    const cursorAtClose = cursorRef.current;
     const shotReady = new Promise<string | null>((resolve) => {
       requestAnimationFrame(() =>
         setTimeout(() => {
           let shot: string | null = null;
-          if (wantShot) {
+          // BT-89: the picture shows the main chart only and never a bar after the cursor
+          // at the close; if the replay moved on in the meantime there is no picture
+          const chart = chartRef.current;
+          if (wantShot && chart && chartWithinCursor(chart.getDataList() as Bar[], cursorAtClose)) {
             try {
-              shot = chartRef.current?.getConvertPictureUrl(true, "jpeg", CHART.bg) ?? null;
+              shot = chart.getConvertPictureUrl(true, "jpeg", CHART.bg) ?? null;
             } catch {
               shot = null;
             }
@@ -2710,7 +2734,7 @@ export function ReplayTrainer({
               )}
               {smt && (
                 <span className="pointer-events-none absolute right-3 top-2 text-meta text-muted-foreground">
-                  {labelOf(symbol)}
+                  {blind ? "Chart 1" : labelOf(symbol)}
                 </span>
               )}
             </div>
@@ -2721,7 +2745,9 @@ export function ReplayTrainer({
                   className="min-h-0 flex-1 overflow-hidden rounded-lg border bg-[#121724]"
                 />
                 <span className="pointer-events-none absolute right-3 top-2 text-meta text-muted-foreground">
-                  {mtf ? `Multi-TF · ${mtf}` : `${labelOf(otherIndex(symbol))} · Vergleich`}
+                  {mtf
+                    ? `Multi-TF · ${mtf}`
+                    : `${blind ? "Chart 2" : labelOf(otherIndex(symbol))} · Vergleich`}
                 </span>
               </div>
             )}
