@@ -30,7 +30,12 @@ import {
 } from "@/lib/backtest";
 import { applySlippage } from "@/lib/backtest-engine";
 import { affordability } from "@/lib/backtest-sizing";
-import { isRepeatedToggle, isTypingTarget, shortcutAction } from "@/lib/backtest-keys";
+import {
+  isRepeatedToggle,
+  isSingleCharacterKey,
+  isTypingTarget,
+  shortcutAction,
+} from "@/lib/backtest-keys";
 import {
   BLIND_KEY,
   FIB_DEFAULT,
@@ -342,6 +347,8 @@ export function ReplayTrainer({
   const [why, setWhy] = useState("");
   const [biasOpen, setBiasOpen] = useState(false);
   const [screenshots, setScreenshots] = useState(true);
+  // B / S / P / Space can be switched off (WCAG 2.1.4); on by default
+  const [singleKeys, setSingleKeys] = useState(true);
 
   // review of the last closed trade
   const [last, setLast] = useState<LastTrade | null>(null);
@@ -413,6 +420,10 @@ export function ReplayTrainer({
       /* optional */
     }
   }
+  function saveSingleKeys(on: boolean) {
+    setSingleKeys(on);
+    savePref("trainer:singlekeys", on);
+  }
   function saveBlind(on: boolean) {
     setBlind(on);
     savePref(BLIND_KEY, on);
@@ -459,6 +470,7 @@ export function ReplayTrainer({
       if (t.stay) setStay(true);
       setScreenshots(localStorage.getItem("backtest:screenshots") !== "0");
       setStepOne(localStorage.getItem("backtest:step1m") === "1");
+      setSingleKeys(localStorage.getItem("trainer:singlekeys") !== "0");
     } catch {
       /* storage optional */
     }
@@ -2164,7 +2176,8 @@ export function ReplayTrainer({
   keysRef.current = (e: KeyboardEvent) => {
     if (isTypingTarget(e.target as HTMLElement | null)) return;
     if (!ready) return;
-    const act = shortcutAction(e);
+    if (!singleKeys && isSingleCharacterKey(e)) return;
+    const act = shortcutAction(e, { singleKeys });
     if (act) {
       e.preventDefault();
       if (act.type === "ticket") {
@@ -2305,6 +2318,7 @@ export function ReplayTrainer({
     onShot: takeShot,
     onScreenshots: saveScreenshots,
     onBlind: saveBlind,
+    onSingleKeys: saveSingleKeys,
     onFibLevel: toggleFibLevel,
   });
 
@@ -2369,6 +2383,8 @@ export function ReplayTrainer({
         onShot={tb.onShot}
         screenshots={screenshots}
         onScreenshots={tb.onScreenshots}
+        singleKeys={singleKeys}
+        onSingleKeys={tb.onSingleKeys}
         onBlind={tb.onBlind}
         fibLevels={fibLevels}
         onFibLevel={tb.onFibLevel}

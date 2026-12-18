@@ -20,9 +20,10 @@ export type KeyLike = {
 const TOOL_BY_CODE = { KeyT: "trend", KeyH: "hline", KeyF: "fib" } as const;
 
 /** The replay action a key press asks for, or null when it is not one of ours. */
-export function shortcutAction(e: KeyLike): KeyAction | null {
+export function shortcutAction(e: KeyLike, opts: { singleKeys?: boolean } = {}): KeyAction | null {
   if (e.repeat) return null;
-  const bare = !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+  // B / S / P are single-character keys: they can be switched off (WCAG 2.1.4)
+  const bare = (opts.singleKeys ?? true) && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
   if (bare && e.code === "KeyB") return { type: "ticket", dir: "LONG" };
   if (bare && e.code === "KeyS") return { type: "ticket", dir: "SHORT" };
   if (bare && e.code === "KeyP") return { type: "shot" };
@@ -31,6 +32,10 @@ export function shortcutAction(e: KeyLike): KeyAction | null {
   }
   return null;
 }
+
+/** Space without a modifier: the one other single-character shortcut (play / pause). */
+export const isSingleCharacterKey = (e: KeyLike) =>
+  e.key === " " && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
 
 /** Holding Space (or Shift+Down) repeats keydown: that must not toggle play/pause again. */
 export const isRepeatedToggle = (e: KeyLike) =>

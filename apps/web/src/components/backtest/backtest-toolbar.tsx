@@ -86,6 +86,8 @@ function BacktestToolbarImpl({
   onShot,
   screenshots,
   onScreenshots,
+  singleKeys,
+  onSingleKeys,
   onBlind,
   fibLevels,
   onFibLevel,
@@ -138,6 +140,8 @@ function BacktestToolbarImpl({
   onShot: () => void;
   screenshots: boolean;
   onScreenshots: (on: boolean) => void;
+  singleKeys: boolean;
+  onSingleKeys: (on: boolean) => void;
   onBlind: (on: boolean) => void;
   fibLevels: number[];
   onFibLevel: (level: number) => void;
@@ -363,6 +367,8 @@ function BacktestToolbarImpl({
         <SettingsMenu
           screenshots={screenshots}
           onScreenshots={onScreenshots}
+          singleKeys={singleKeys}
+          onSingleKeys={onSingleKeys}
           blind={blind}
           onBlind={onBlind}
           fibLevels={fibLevels}

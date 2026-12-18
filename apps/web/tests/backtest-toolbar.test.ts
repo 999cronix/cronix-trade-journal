@@ -50,6 +50,8 @@ const base = {
   onShot: noop,
   screenshots: true,
   onScreenshots: noop,
+  singleKeys: true,
+  onSingleKeys: noop,
   onBlind: noop,
   fibLevels: [0.5],
   onFibLevel: noop,

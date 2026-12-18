@@ -107,6 +107,8 @@ export function LayersMenu({
 export function SettingsMenu({
   screenshots,
   onScreenshots,
+  singleKeys,
+  onSingleKeys,
   blind,
   onBlind,
   fibLevels,
@@ -114,6 +116,8 @@ export function SettingsMenu({
 }: {
   screenshots: boolean;
   onScreenshots: (v: boolean) => void;
+  singleKeys: boolean;
+  onSingleKeys: (v: boolean) => void;
   blind: boolean;
   onBlind: (v: boolean) => void;
   fibLevels: number[];
@@ -136,6 +140,9 @@ export function SettingsMenu({
       >
         <LayerItem on={screenshots} onToggle={() => onScreenshots(!screenshots)}>
           <Camera className="size-3.5" /> Chart-Screenshot bei jedem Exit
+        </LayerItem>
+        <LayerItem on={singleKeys} onToggle={() => onSingleKeys(!singleKeys)}>
+          <Keyboard className="size-3.5" /> Einzeltasten-Kürzel (B, S, P, Leertaste)
         </LayerItem>
         <LayerItem on={blind} onToggle={() => onBlind(!blind)}>
           Blind-Modus (Datum, Uhrzeit und Kontrakt ausblenden)

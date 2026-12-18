@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isRepeatedToggle,
+  isSingleCharacterKey,
   isTypingTarget,
   shortcutAction,
   type KeyLike,
@@ -96,5 +97,28 @@ describe("screenshot key and held keys", () => {
     ).toBe(true);
     expect(isRepeatedToggle(key("Space", {}, " "))).toBe(false);
     expect(isRepeatedToggle({ ...key("ArrowRight", {}, "ArrowRight"), repeat: true })).toBe(false);
+  });
+});
+
+describe("single-character shortcuts can be switched off (A11Y-28)", () => {
+  it("B, S and P do nothing when switched off, modified shortcuts still work", () => {
+    expect(shortcutAction(key("KeyB", {}, "b"), { singleKeys: false })).toBeNull();
+    expect(shortcutAction(key("KeyS", {}, "s"), { singleKeys: false })).toBeNull();
+    expect(shortcutAction(key("KeyP", {}, "p"), { singleKeys: false })).toBeNull();
+    expect(shortcutAction(key("KeyT", { altKey: true }, "†"), { singleKeys: false })).toEqual({
+      type: "tool",
+      toolId: "trend",
+    });
+  });
+
+  it("stays on by default", () => {
+    expect(shortcutAction(key("KeyB", {}, "b"))).toEqual({ type: "ticket", dir: "LONG" });
+  });
+
+  it("Space is a single-character key, arrows and Shift+Down are not", () => {
+    expect(isSingleCharacterKey(key("Space", {}, " "))).toBe(true);
+    expect(isSingleCharacterKey(key("Space", { ctrlKey: true }, " "))).toBe(false);
+    expect(isSingleCharacterKey(key("ArrowRight", {}, "ArrowRight"))).toBe(false);
+    expect(isSingleCharacterKey(key("ArrowDown", { shiftKey: true }, "ArrowDown"))).toBe(false);
   });
 });
