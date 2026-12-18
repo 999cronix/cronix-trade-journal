@@ -227,7 +227,15 @@ export function ReplayTrainer({
   const loadingRef = useRef(false);
   // setTimeout(0) callbacks of this view; dropped on unmount so none touches a disposed chart
   const [timers] = useState(createTimerBag);
-  useEffect(() => () => timers.clear(), [timers]);
+  // candle requests in flight; leaving the page cancels them (BT-65)
+  const abortRef = useRef(new AbortController());
+  useEffect(() => {
+    abortRef.current = new AbortController(); // a StrictMode remount gets a fresh one
+    return () => {
+      timers.clear();
+      abortRef.current.abort();
+    };
+  }, [timers]);
 
   // SMT compare chart: the other index, same replay head, view only
   const box2Ref = useRef<HTMLDivElement>(null);
@@ -592,6 +600,7 @@ export function ReplayTrainer({
       const to = anchor + FORWARD_DAYS * DAY;
       const r = await fetch(
         `/api/replay?symbol=${symbol}&to=${to}&days=${CTX_DAYS + FORWARD_DAYS}`,
+        { signal: abortRef.current.signal },
       );
       const d = await r.json();
       if (!d.ok || !d.bars?.length) {
@@ -636,6 +645,7 @@ export function ReplayTrainer({
       if (!keep) setStatus("");
       latest.current.onCursor(cursorRef.current, tfRef.current);
     } catch {
+      if (abortRef.current.signal.aborted) return; // the page was left: nothing to report
       setStatus("Kursdaten konnten nicht geladen werden.");
     } finally {
       loadingRef.current = false;
@@ -660,7 +670,9 @@ export function ReplayTrainer({
     }
     const other = otherIndex(symbol);
     const to = cursorRef.current + FORWARD_DAYS * DAY;
-    fetch(`/api/replay?symbol=${other}&to=${to}&days=${CTX_DAYS + FORWARD_DAYS}`)
+    fetch(`/api/replay?symbol=${other}&to=${to}&days=${CTX_DAYS + FORWARD_DAYS}`, {
+      signal: abortRef.current.signal,
+    })
       .then((r) => r.json())
       .then((d) => {
         if (!d.ok || !d.bars?.length) return;
