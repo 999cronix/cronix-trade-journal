@@ -1,6 +1,6 @@
 "use client";
 import { dataUrlToBlob } from "@/lib/data-url";
-import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Settings2, Trash2 } from "lucide-react";
 import {
   aggregate,
@@ -44,6 +44,7 @@ import { pushStatus, type StatusEntry } from "@/lib/backtest-status-log";
 import { useReplayPlayback } from "@/hooks/use-replay-playback";
 import { createLiveStore, useStableHandlers } from "@/hooks/use-live-store";
 import { hasUnsavedTrade } from "@/hooks/use-leave-guard";
+import { chartDescription, chartLabel } from "./backtest/chart-a11y";
 import { useConfirm } from "@/components/ui/use-confirm";
 import { cn, fmtMoney } from "@/lib/utils";
 import { postJson, useApi } from "@/lib/use-api";
@@ -275,6 +276,7 @@ export function ReplayTrainer({
   // A replay step only publishes here: the clock, candle counter, live price and open result
   // listen (<Live>) and render themselves; the rest of the tree stays untouched.
   const [live] = useState(createLiveStore);
+  const chartDescId = useId();
   // `bump` re-renders the whole panel: for user actions and anything that changes its structure.
   // It publishes too, because the memoised toolbar does not re-render for the parent's sake alone.
   const bump = () => {
@@ -2468,6 +2470,9 @@ export function ReplayTrainer({
             <div className="relative flex min-w-0 flex-1 flex-col">
               <div
                 ref={boxRef}
+                role="img"
+                aria-label={chartLabel({ blind, market: labelOf(symbol), timeframe: tf })}
+                aria-describedby={chartDescId}
                 onClickCapture={onChartClick}
                 // pressing and dragging belongs to the chart (lines, drawings), never to the
                 // browser's own drag-and-drop of a selection or an image
@@ -2477,6 +2482,13 @@ export function ReplayTrainer({
                   armed && "cursor-crosshair ring-1 ring-brand",
                 )}
               />
+              <Live store={live} read={() => (lastPrice() ? fmtPx(lastPrice()) : "")}>
+                {(price) => (
+                  <span id={chartDescId} className="sr-only">
+                    {chartDescription(price || null)}
+                  </span>
+                )}
+              </Live>
               {typing && (
                 <input
                   autoFocus
@@ -2545,6 +2557,13 @@ export function ReplayTrainer({
               <div className="relative flex min-w-0 flex-1 flex-col">
                 <div
                   ref={box2Ref}
+                  role="img"
+                  aria-label={chartLabel({
+                    blind,
+                    market: labelOf(otherIndex(symbol)),
+                    timeframe: mtf ?? tf,
+                    extra: mtf ? "Multi-Timeframe" : "Vergleich",
+                  })}
                   className="min-h-0 flex-1 overflow-hidden rounded-lg border bg-[#121724]"
                 />
                 <span className="pointer-events-none absolute right-3 top-2 text-meta text-muted-foreground">
