@@ -1,6 +1,6 @@
 "use client";
 import { dataUrlToBlob } from "@/lib/data-url";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Settings2, Trash2 } from "lucide-react";
 import {
   aggregate,
@@ -42,6 +42,7 @@ import {
 import { snapAngle } from "@/lib/backtest-snap";
 import { pushStatus, type StatusEntry } from "@/lib/backtest-status-log";
 import { useReplayPlayback } from "@/hooks/use-replay-playback";
+import { createLiveStore, useStableHandlers } from "@/hooks/use-live-store";
 import { useConfirm } from "@/components/ui/use-confirm";
 import { cn, fmtMoney } from "@/lib/utils";
 import { postJson, useApi } from "@/lib/use-api";
@@ -77,6 +78,7 @@ import {
 } from "./backtest/drawing-tools";
 import { Field, fmtPx, num, Segmented, ToolbarButton } from "./backtest/panel-parts";
 import { OrderSideToggle, OrderTicketPanel } from "./backtest/order-ticket-panel";
+import { Live } from "./backtest/live-value";
 import { BacktestToolbar, labelOf, LOCK_REASON, otherIndex } from "./backtest/backtest-toolbar";
 import { CapitalNotice } from "./backtest/capital-notice";
 import { TargetLadder } from "./backtest/target-ladder";
@@ -266,7 +268,18 @@ export function ReplayTrainer({
   const [armed, setArmed] = useState<Direction | null>(null);
   const armRef = useRef<Direction | null>(null);
   const [, setTick] = useState(0);
-  const bump = () => setTick((t) => t + 1);
+  // A replay step only publishes here: the clock, candle counter, live price and open result
+  // listen (<Live>) and render themselves; the rest of the tree stays untouched.
+  const [live] = useState(createLiveStore);
+  // `bump` re-renders the whole panel: for user actions and anything that changes its structure.
+  // It publishes too, because the memoised toolbar does not re-render for the parent's sake alone.
+  const bump = () => {
+    setTick((t) => t + 1);
+    live.publish();
+  };
+  /** What decides which panel is shown (order / position / filled targets). */
+  const structureKey = () =>
+    `${orderRef.current ? 1 : 0}${posRef.current ? 1 : 0}${posRef.current?.targets.filter((t) => t.filled).length ?? 0}`;
 
   // drawing style + selection
   const [lineColor, setLineColor] = useState(C_LINE);
@@ -525,12 +538,15 @@ export function ReplayTrainer({
     const follow2 = edge(chart2Ref.current);
     chartRef.current?.resetData();
     setTimeout(() => {
+      const structureBefore = structureKey();
       evaluate(); // after the new candles are on the chart (box anchor + exit screenshot)
       if (follow1) chartRef.current?.scrollToRealTime?.();
       if (follow2) chart2Ref.current?.scrollToRealTime?.();
       syncBox();
       sync2();
-      bump();
+      // a fill or a target hit swaps the panel; a plain step only moves the live values
+      if (structureKey() !== structureBefore) bump();
+      else live.publish();
       const adv = shownRef.current - prevShown;
       const gap = adv > 0 && cursorRef.current - prevCursor > adv * BASE_MS * 2;
       setStatus(gap ? "Wochenend-/Sessionlücke übersprungen" : "");
@@ -1750,7 +1766,8 @@ export function ReplayTrainer({
     const qty = qtyIn.trim() ? floorStep(num(qtyIn), spec.step) : autoQty(entry, sl);
     submit(side, otype, entry, sl, ticketTargets(), qty, !qtyIn.trim());
   }
-  const ticketError = (() => {
+  // read per replay step by the ticket (it depends on the live price), not once per render
+  const ticketErrorNow = () => {
     const market = lastPrice();
     const entry = otype === "market" ? market : num(priceIn);
     const sl = num(slIn);
@@ -1783,7 +1800,7 @@ export function ReplayTrainer({
     )
       return `${qty} ${spec.unit} reichen nicht für ${targets.length} Ziele mit diesen Anteilen.`;
     return "";
-  })();
+  };
 
   // (re)seed SL/TP whenever side or order type changes, or the ticket is empty
   /** Seed SL/TP from ATR; `fresh` also moves a limit/stop price back to the market. */
@@ -2220,22 +2237,58 @@ export function ReplayTrainer({
   // ── render ──────────────────────────────────────────────────────────
   const o = orderRef.current;
   const p = posRef.current;
-  const market = lastPrice();
-  const total = rawRef.current.length;
-  const head = cursorRef.current ? new Date(cursorRef.current) : null;
-  const ticketEntry = otype === "market" ? market : num(priceIn);
-  const ticketSl = num(slIn);
-  const ticketQty = qtyIn.trim()
-    ? floorStep(num(qtyIn), spec.step)
-    : autoQty(ticketEntry, ticketSl);
-  const ticketRisk =
-    ticketEntry > 0 && ticketSl > 0
-      ? Math.abs(ticketEntry - ticketSl) * spec.pointValue * ticketQty
-      : 0;
-  const afford = affordability(session.contract, balance, session.leverage, ticketEntry || market);
-  const openPts = p ? (p.dir === "LONG" ? market - p.entry : p.entry - market) : 0;
-  const openUsd = p ? openPts * spec.pointValue * p.contracts : 0;
-  const openR = p && p.stop0 !== p.entry ? openPts / Math.abs(p.entry - p.stop0) : 0;
+  /** Everything below that follows the live price is computed inside <Live>, per replay step. */
+  const ticketLive = (market: number) => {
+    const ticketEntry = otype === "market" ? market : num(priceIn);
+    const ticketSl = num(slIn);
+    const ticketQty = qtyIn.trim()
+      ? floorStep(num(qtyIn), spec.step)
+      : autoQty(ticketEntry, ticketSl);
+    const ticketRisk =
+      ticketEntry > 0 && ticketSl > 0
+        ? Math.abs(ticketEntry - ticketSl) * spec.pointValue * ticketQty
+        : 0;
+    const afford = affordability(
+      session.contract,
+      balance,
+      session.leverage,
+      ticketEntry || market,
+    );
+    return { ticketEntry, ticketSl, ticketQty, ticketRisk, afford };
+  };
+
+  // Stable handler identities for the memoised toolbar; each one calls the newest closure.
+  const tb = useStableHandlers({
+    readHead: () => cursorRef.current,
+    readAhead: () => {
+      const total = rawRef.current.length;
+      return total > 1 ? Math.floor((total - shownRef.current) / perStep()) : -1;
+    },
+    onTf: pickTf,
+    toggleSmt: () => {
+      setMtf(null);
+      setSmt((v) => !v);
+    },
+    toggleMtf,
+    toggleSessions: () => setSessionsOn((v) => !v),
+    toggleLevel: (g: keyof LevelGroups) => setLvlGroups((v) => ({ ...v, [g]: !v[g] })),
+    onToggleSelectBar: toggleSelectBar,
+    onJump: () => jumpTo(new Date(`${jumpDate}T${jumpTime}:00`).getTime()),
+    onRandom: () => void jumpRandom(),
+    onToggleLog: () => setLogOpen((v) => !v),
+    onStepBack: stepBack,
+    onTogglePlay: togglePlay,
+    onStep: step,
+    onStepOne: saveStepOne,
+    onSpeed: (s: number) => {
+      setSpeed(s);
+      if (isRunning()) startPlay(s);
+    },
+    onShot: takeShot,
+    onScreenshots: saveScreenshots,
+    onBlind: saveBlind,
+    onFibLevel: toggleFibLevel,
+  });
 
   const layerCount = activeLayerCount(sessionsOn, lvlGroups, smt);
 
@@ -2261,58 +2314,46 @@ export function ReplayTrainer({
         ready={ready}
         busy={busy()}
         tf={tf}
-        onTf={pickTf}
+        onTf={tb.onTf}
         smt={smt}
-        toggleSmt={() => {
-          setMtf(null);
-          setSmt((v) => !v);
-        }}
+        toggleSmt={tb.toggleSmt}
         mtf={mtf}
         setMtf={setMtf}
-        toggleMtf={toggleMtf}
+        toggleMtf={tb.toggleMtf}
         sessionsOn={sessionsOn}
-        toggleSessions={() => setSessionsOn((v) => !v)}
+        toggleSessions={tb.toggleSessions}
         lvlGroups={lvlGroups}
-        toggleLevel={(g) => setLvlGroups((v) => ({ ...v, [g]: !v[g] }))}
+        toggleLevel={tb.toggleLevel}
         layerCount={layerCount}
         selectBar={selectBar}
-        onToggleSelectBar={toggleSelectBar}
+        onToggleSelectBar={tb.onToggleSelectBar}
         jumpDate={jumpDate}
         onJumpDate={setJumpDate}
         jumpTime={jumpTime}
         onJumpTime={setJumpTime}
-        onJump={() => jumpTo(new Date(`${jumpDate}T${jumpTime}:00`).getTime())}
-        onRandom={() => void jumpRandom()}
-        head={head}
+        onJump={tb.onJump}
+        onRandom={tb.onRandom}
+        live={live}
+        readHead={tb.readHead}
+        readAhead={tb.readAhead}
         status={status}
-        statusLine={
-          status ||
-          (busy()
-            ? `← ${LOCK_REASON.toLowerCase()}`
-            : ready && total > 1
-              ? `${Math.floor((total - shownRef.current) / perStep())} Kerzen voraus`
-              : "")
-        }
         logOpen={logOpen}
-        onToggleLog={() => setLogOpen((v) => !v)}
+        onToggleLog={tb.onToggleLog}
         statusLog={statusLog}
         playing={playing}
-        onStepBack={stepBack}
-        onTogglePlay={togglePlay}
-        onStep={step}
+        onStepBack={tb.onStepBack}
+        onTogglePlay={tb.onTogglePlay}
+        onStep={tb.onStep}
         stepOne={stepOne}
-        onStepOne={saveStepOne}
+        onStepOne={tb.onStepOne}
         speed={speed}
-        onSpeed={(s) => {
-          setSpeed(s);
-          if (isRunning()) startPlay(s);
-        }}
-        onShot={takeShot}
+        onSpeed={tb.onSpeed}
+        onShot={tb.onShot}
         screenshots={screenshots}
-        onScreenshots={saveScreenshots}
-        onBlind={saveBlind}
+        onScreenshots={tb.onScreenshots}
+        onBlind={tb.onBlind}
         fibLevels={fibLevels}
-        onFibLevel={toggleFibLevel}
+        onFibLevel={tb.onFibLevel}
       />
 
       <div className="flex min-h-0 flex-1 gap-2">
@@ -2506,28 +2547,46 @@ export function ReplayTrainer({
           className="flex w-[360px] shrink-0 flex-col overflow-y-auto rounded-lg border bg-card"
         >
           <AccountSettings session={session} locked={busy()} onSettings={onSettings} />
-          {ready && !afford.ok && (
-            <div className="px-3 pt-3">
-              <CapitalNotice
-                contract={session.contract}
-                balance={balance}
-                leverage={session.leverage}
-                info={afford}
-                disabled={busy()}
-                onPickContract={(code) => onSettings({ contract: code })}
-              />
-            </div>
+          {ready && (
+            <Live
+              store={live}
+              read={() => {
+                const t = ticketLive(lastPrice());
+                return t.afford.ok ? 0 : t.ticketEntry || lastPrice(); // 0 = nothing to show
+              }}
+            >
+              {() => {
+                const { afford } = ticketLive(lastPrice());
+                if (afford.ok) return null;
+                return (
+                  <div className="px-3 pt-3">
+                    <CapitalNotice
+                      contract={session.contract}
+                      balance={balance}
+                      leverage={session.leverage}
+                      info={afford}
+                      disabled={busy()}
+                      onPickContract={(code) => onSettings({ contract: code })}
+                    />
+                  </div>
+                );
+              }}
+            </Live>
           )}
           {!p && !o && !last && (
-            <OrderSideToggle
-              side={side}
-              busy={busy()}
-              market={market}
-              onSide={(d) => {
-                setSide(d);
-                reseed(d);
-              }}
-            />
+            <Live store={live} read={lastPrice}>
+              {(market) => (
+                <OrderSideToggle
+                  side={side}
+                  busy={busy()}
+                  market={market}
+                  onSide={(d) => {
+                    setSide(d);
+                    reseed(d);
+                  }}
+                />
+              )}
+            </Live>
           )}
 
           {!ready && <p className="px-3 text-meta text-muted-foreground">Kursdaten laden…</p>}
@@ -2552,51 +2611,58 @@ export function ReplayTrainer({
           )}
 
           {ready && !p && !o && !last && (
-            <OrderTicketPanel
-              contract={session.contract}
-              spec={spec}
-              side={side}
-              playbooks={playbookData?.playbooks ?? []}
-              setupTag={setupTag}
-              setSetupTag={setSetupTag}
-              trigger={trigger}
-              setTrigger={setTrigger}
-              biasOpen={biasOpen}
-              setBiasOpen={setBiasOpen}
-              bias={bias}
-              setBias={setBias}
-              why={why}
-              setWhy={setWhy}
-              otype={otype}
-              onOtype={(t) => {
-                setOtype(t);
-                if (t !== "market" && !(num(priceIn) > 0)) setPriceIn(fmtPx(rt(market)));
+            <Live store={live} read={lastPrice}>
+              {(market) => {
+                const { ticketEntry, ticketSl, ticketQty, ticketRisk, afford } = ticketLive(market);
+                return (
+                  <OrderTicketPanel
+                    contract={session.contract}
+                    spec={spec}
+                    side={side}
+                    playbooks={playbookData?.playbooks ?? []}
+                    setupTag={setupTag}
+                    setSetupTag={setSetupTag}
+                    trigger={trigger}
+                    setTrigger={setTrigger}
+                    biasOpen={biasOpen}
+                    setBiasOpen={setBiasOpen}
+                    bias={bias}
+                    setBias={setBias}
+                    why={why}
+                    setWhy={setWhy}
+                    otype={otype}
+                    onOtype={(t) => {
+                      setOtype(t);
+                      if (t !== "market" && !(num(priceIn) > 0)) setPriceIn(fmtPx(rt(lastPrice())));
+                    }}
+                    priceIn={priceIn}
+                    setPriceIn={setPriceIn}
+                    slIn={slIn}
+                    setSlIn={setSlIn}
+                    tpIn={tpIn}
+                    setTpIn={setTpIn}
+                    tp1Pct={tp1Pct}
+                    setTp1Pct={setTp1Pct}
+                    extraTps={extraTps}
+                    setExtraTps={setExtraTps}
+                    ticketEntry={ticketEntry}
+                    ticketSl={ticketSl}
+                    ticketQty={ticketQty}
+                    ticketRisk={ticketRisk}
+                    ticketError={ticketErrorNow()}
+                    maxQty={maxQty(ticketEntry)}
+                    qtyIn={qtyIn}
+                    setQtyIn={setQtyIn}
+                    affordOk={afford.ok}
+                    addTarget={addTarget}
+                    ticketPreset={ticketPreset}
+                    removeTicketRow={removeTicketRow}
+                    onReseed={reseed}
+                    onPlace={placeFromTicket}
+                  />
+                );
               }}
-              priceIn={priceIn}
-              setPriceIn={setPriceIn}
-              slIn={slIn}
-              setSlIn={setSlIn}
-              tpIn={tpIn}
-              setTpIn={setTpIn}
-              tp1Pct={tp1Pct}
-              setTp1Pct={setTp1Pct}
-              extraTps={extraTps}
-              setExtraTps={setExtraTps}
-              ticketEntry={ticketEntry}
-              ticketSl={ticketSl}
-              ticketQty={ticketQty}
-              ticketRisk={ticketRisk}
-              ticketError={ticketError}
-              maxQty={maxQty(ticketEntry)}
-              qtyIn={qtyIn}
-              setQtyIn={setQtyIn}
-              affordOk={afford.ok}
-              addTarget={addTarget}
-              ticketPreset={ticketPreset}
-              removeTicketRow={removeTicketRow}
-              onReseed={reseed}
-              onPlace={placeFromTicket}
-            />
+            </Live>
           )}
 
           {ready && o && (
@@ -2612,19 +2678,30 @@ export function ReplayTrainer({
           )}
 
           {ready && p && (
-            <OpenPositionPanel
-              p={p}
-              contract={session.contract}
-              openUsd={openUsd}
-              openR={openR}
-              mfe={excRef.current.mfe}
-              mae={excRef.current.mae}
-              onStop={(v) => setLevel("sl", rt(num(v)))}
-              ladder={ladderEditor(p)}
-              onBreakEven={toBreakEven}
-              onWiden={widenBox}
-              onCloseNow={closeNow}
-            />
+            <Live
+              store={live}
+              read={() => `${lastPrice()}|${excRef.current.mfe}|${excRef.current.mae}`}
+            >
+              {() => {
+                const market = lastPrice();
+                const openPts = p.dir === "LONG" ? market - p.entry : p.entry - market;
+                return (
+                  <OpenPositionPanel
+                    p={p}
+                    contract={session.contract}
+                    openUsd={openPts * spec.pointValue * p.contracts}
+                    openR={p.stop0 !== p.entry ? openPts / Math.abs(p.entry - p.stop0) : 0}
+                    mfe={excRef.current.mfe}
+                    mae={excRef.current.mae}
+                    onStop={(v) => setLevel("sl", rt(num(v)))}
+                    ladder={ladderEditor(p)}
+                    onBreakEven={toBreakEven}
+                    onWiden={widenBox}
+                    onCloseNow={closeNow}
+                  />
+                );
+              }}
+            </Live>
           )}
         </aside>
       </div>
@@ -2703,7 +2780,7 @@ function Swatches({ value, onPick }: { value?: string; onPick: (c: string) => vo
   );
 }
 /** Contract, capital, leverage and risk — edited right in the session, saved on blur / Enter. */
-function AccountSettings({
+function AccountSettingsImpl({
   session,
   locked,
   onSettings,
@@ -2803,5 +2880,6 @@ function AccountSettings({
     </div>
   );
 }
+const AccountSettings = memo(AccountSettingsImpl);
 
 /** A share of the position in percent, beside a take-profit price. */

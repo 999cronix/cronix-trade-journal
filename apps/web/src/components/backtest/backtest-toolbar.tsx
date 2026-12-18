@@ -1,4 +1,5 @@
 "use client";
+import { memo } from "react";
 import {
   Camera,
   Columns2,
@@ -14,7 +15,9 @@ import { timeframesAbove } from "@/lib/trainer-bars";
 import { tooManyIndicators } from "@/lib/backtest-practice";
 import type { LevelGroups } from "@/lib/trainer-levels";
 import type { StatusEntry } from "@/lib/backtest-status-log";
+import type { LiveStore } from "@/hooks/use-live-store";
 import { IndicatorBadge } from "./deliberate-practice-bar";
+import { Live } from "./live-value";
 import { Segmented, ToolbarButton } from "./panel-parts";
 import {
   JumpMenu,
@@ -39,7 +42,7 @@ const INDEX_NAME: Record<string, string> = {
 export const LOCK_REASON = "Gesperrt, solange eine Position oder Order offen ist";
 
 /** Market + timeframe | chart tools | replay controls. All state stays in the replay trainer. */
-export function BacktestToolbar({
+function BacktestToolbarImpl({
   contract,
   symbol,
   blind,
@@ -65,9 +68,10 @@ export function BacktestToolbar({
   onJumpTime,
   onJump,
   onRandom,
-  head,
+  live,
+  readHead,
+  readAhead,
   status,
-  statusLine,
   logOpen,
   onToggleLog,
   statusLog,
@@ -112,11 +116,14 @@ export function BacktestToolbar({
   onJumpTime: (v: string) => void;
   onJump: () => void;
   onRandom: () => void;
-  /** replay head (time of the last revealed bar) */
-  head: Date | null;
+  /** signalled on every replay step; only the clock and the status line listen to it */
+  live: LiveStore;
+  /** replay head: time of the last revealed bar (0 = none yet) */
+  readHead: () => number;
+  /** candles left in the loaded window (-1 = nothing loaded) */
+  readAhead: () => number;
+  /** status text; when empty the line shows the lock / candles-ahead hint */
   status: string;
-  /** status text, or the lock / candles-ahead hint when there is none */
-  statusLine: string;
   logOpen: boolean;
   onToggleLog: () => void;
   statusLog: StatusEntry[];
@@ -215,25 +222,39 @@ export function BacktestToolbar({
       <div className="ml-auto flex items-center gap-2">
         <div className="relative flex min-w-0 flex-col items-end leading-tight">
           <span className="font-mono text-meta tabular-nums text-foreground">
-            {head
-              ? blind
-                ? head.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })
-                : head.toLocaleString("de-DE", {
-                    weekday: "short",
-                    day: "2-digit",
-                    month: "2-digit",
-                    year: "numeric",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })
-              : ""}
+            <Live store={live} read={readHead}>
+              {(at) => {
+                const head = at ? new Date(at) : null;
+                return head
+                  ? blind
+                    ? head.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })
+                    : head.toLocaleString("de-DE", {
+                        weekday: "short",
+                        day: "2-digit",
+                        month: "2-digit",
+                        year: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })
+                  : "";
+              }}
+            </Live>
           </span>
           <span className="flex items-center gap-1">
             <span
               className="max-w-52 truncate text-meta text-muted-foreground"
               title={status || undefined}
             >
-              {statusLine}
+              <Live store={live} read={readAhead}>
+                {(ahead) =>
+                  status ||
+                  (busy
+                    ? `← ${LOCK_REASON.toLowerCase()}`
+                    : ready && ahead >= 0
+                      ? `${ahead} Kerzen voraus`
+                      : "")
+                }
+              </Live>
             </span>
             <button
               type="button"
@@ -341,3 +362,6 @@ export function BacktestToolbar({
     </div>
   );
 }
+
+/** Memoised: with stable handler props it only renders when something it shows has changed. */
+export const BacktestToolbar = memo(BacktestToolbarImpl);

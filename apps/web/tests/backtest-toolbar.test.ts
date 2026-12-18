@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { BacktestToolbar } from "@/components/backtest/backtest-toolbar";
 import { NO_LEVELS } from "@/lib/trainer-levels";
+import { createLiveStore } from "@/hooks/use-live-store";
 
 const noop = () => {};
 const base = {
@@ -31,9 +32,10 @@ const base = {
   onJumpTime: noop,
   onJump: noop,
   onRandom: noop,
-  head: null,
+  live: createLiveStore(),
+  readHead: () => 0,
+  readAhead: () => 12,
   status: "",
-  statusLine: "12 Kerzen voraus",
   logOpen: false,
   onToggleLog: noop,
   statusLog: [],
@@ -64,6 +66,25 @@ describe("BacktestToolbar", () => {
     expect(h).toContain(">10×<");
     expect(h).toContain("12 Kerzen voraus");
     expect(h).toContain('aria-label="Play"');
+  });
+
+  it("shows the message instead of the candle counter, the lock hint while a trade is open", () => {
+    expect(html({ status: "Order storniert" })).toContain("Order storniert");
+    expect(html({ status: "Order storniert" })).not.toContain("Kerzen voraus");
+    expect(html({ busy: true })).toContain(
+      "← gesperrt, solange eine position oder order offen ist",
+    );
+    expect(html({ readAhead: () => -1 })).not.toContain("Kerzen voraus");
+    expect(html({ ready: false })).not.toContain("Kerzen voraus");
+  });
+
+  it("shows the replay head, with the date hidden in blind mode", () => {
+    const at = Date.UTC(2024, 2, 5, 14, 30);
+    const full = html({ readHead: () => at });
+    const blind = html({ readHead: () => at, blind: true });
+    expect(full).toContain("2024");
+    expect(blind).not.toContain("2024");
+    expect(blind).toMatch(/\d\d:\d\d/);
   });
 
   it("hides the contract in blind mode and labels pause while playing", () => {
