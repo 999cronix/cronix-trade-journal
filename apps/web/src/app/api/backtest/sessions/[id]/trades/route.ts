@@ -34,14 +34,22 @@ export const POST = handler(async (request: Request, { params }: Context) => {
   );
   for (const key of ["entry", "stop", "exit", "entryAt", "exitAt", "mfePts", "maePts"])
     requireValue(finite(b[key]), `Invalid ${key}.`);
+  requireValue(b.mfePts >= 0 && b.maePts >= 0, "MAE/MFE can't be negative.");
   requireValue(b.target === null || finite(b.target), "Invalid target.");
   requireValue(
     b.exits === undefined ||
       (Array.isArray(b.exits) &&
         b.exits.length <= 4 &&
         b.exits.every(
-          (x: { price: unknown; qty: unknown; at: unknown; reason: unknown }) =>
-            finite(x.price) && finite(x.qty) && finite(x.at) && text(x.reason, 20),
+          (x: { price: unknown; qty: unknown; at: unknown; reason: unknown } | null) =>
+            !!x &&
+            typeof x === "object" &&
+            finite(x.price) &&
+            (x.price as number) > 0 &&
+            finite(x.qty) &&
+            (x.qty as number) > 0 &&
+            finite(x.at) &&
+            text(x.reason, 20),
         ) &&
         Math.abs(b.exits.reduce((a: number, x: { qty: number }) => a + x.qty, 0) - b.contracts) <
           1e-6),
@@ -53,6 +61,11 @@ export const POST = handler(async (request: Request, { params }: Context) => {
   for (const key of ["bias", "notes", "mistakes", "learnings"])
     requireValue(b[key] === undefined || text(b[key], 20_000), `${key} is too long.`);
 
+  // With partial exits the stored exit is their size-weighted average, whatever the client sent.
+  if (b.exits)
+    b.exit =
+      b.exits.reduce((a: number, x: { price: number; qty: number }) => a + x.price * x.qty, 0) /
+      b.contracts;
   const risk = Math.abs(b.entry - b.stop);
   const points = b.direction === "LONG" ? b.exit - b.entry : b.entry - b.exit;
   const tradeId = newId();
