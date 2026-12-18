@@ -13,6 +13,7 @@ import {
   ArrowUp,
   Scale,
 } from "lucide-react";
+import { SessionCharts } from "./session-charts";
 import { EquityArea } from "@/components/charts/equity-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -183,6 +184,7 @@ export function StrategyReport({
       </TabsContent>
 
       <TabsContent value="performance">
+        <SessionCharts trades={trades} />
         <Table>
           <TableHeader>
             <TableRow>
