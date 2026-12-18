@@ -22,3 +22,14 @@ export function purgeDrawings(sessionIds: string[]) {
     /* storage optional */
   }
 }
+
+/** Saves a session's drawings; false when the browser storage is full or blocked. */
+export function storeDrawings(key: string, json: string): boolean {
+  try {
+    if (json !== "[]") localStorage.setItem(key, json);
+    else localStorage.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+}

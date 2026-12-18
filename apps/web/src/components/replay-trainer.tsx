@@ -69,7 +69,7 @@ import {
   setHtfLevels,
 } from "./backtest/chart-overlays";
 import { PracticeBanner } from "./backtest/deliberate-practice-bar";
-import { drawingsKey } from "./backtest/drawings";
+import { drawingsKey, storeDrawings } from "./backtest/drawings";
 import { dropDrawingsAfter } from "@/lib/trainer-drawings";
 import { createTimerBag } from "@/lib/timer-bag";
 import { DrawingSettings, type EditedDrawing } from "./backtest/drawing-settings";
@@ -939,12 +939,10 @@ export function ReplayTrainer({
       userOverlays().map((o) => ({ name: o.name, points: o.points, extendData: o.extendData })),
     );
   function persist(json: string) {
-    try {
-      if (json !== "[]") localStorage.setItem(drawKey, json);
-      else localStorage.removeItem(drawKey);
-    } catch {
-      /* storage full / unavailable */
-    }
+    if (!storeDrawings(drawKey, json))
+      setStatus(
+        "Zeichnungen konnten nicht gespeichert werden (Browser-Speicher voll oder gesperrt).",
+      );
   }
   const syncHist = () =>
     setHistSize({ undo: histRef.current.past.length, redo: histRef.current.future.length });
