@@ -71,6 +71,7 @@ import {
 import { PracticeBanner } from "./backtest/deliberate-practice-bar";
 import { drawingsKey } from "./backtest/drawings";
 import { dropDrawingsAfter } from "@/lib/trainer-drawings";
+import { createTimerBag } from "@/lib/timer-bag";
 import { DrawingSettings, type EditedDrawing } from "./backtest/drawing-settings";
 import {
   AREA_OVERLAYS,
@@ -224,6 +225,9 @@ export function ReplayTrainer({
   const tfRef = useRef(session.timeframe in TF_MS ? session.timeframe : "5m");
   const selRef = useRef<string | null>(null);
   const loadingRef = useRef(false);
+  // setTimeout(0) callbacks of this view; dropped on unmount so none touches a disposed chart
+  const [timers] = useState(createTimerBag);
+  useEffect(() => () => timers.clear(), [timers]);
 
   // SMT compare chart: the other index, same replay head, view only
   const box2Ref = useRef<HTMLDivElement>(null);
@@ -555,7 +559,7 @@ export function ReplayTrainer({
     const follow1 = edge(chartRef.current);
     const follow2 = edge(chart2Ref.current);
     chartRef.current?.resetData();
-    setTimeout(() => {
+    timers.later(() => {
       const structureBefore = structureKey();
       evaluate(); // after the new candles are on the chart (box anchor + exit screenshot)
       if (follow1) chartRef.current?.scrollToRealTime?.();
@@ -616,7 +620,7 @@ export function ReplayTrainer({
       chart.resetData();
       chart.setBarSpace(BAR_SPACE);
       chart.setOffsetRightDistance?.(RIGHT_PAD);
-      setTimeout(() => {
+      timers.later(() => {
         chart.scrollToRealTime?.();
         // a jump back in time must not bring back drawings made after the new head (BT-89)
         if (!keep) restoreDrawings(cursorRef.current < prevHead ? cursorRef.current : undefined);
@@ -708,7 +712,7 @@ export function ReplayTrainer({
     if (chart && ready) {
       chart.setPeriod(TF_PERIOD[next]!);
       chart.resetData();
-      setTimeout(() => {
+      timers.later(() => {
         chart.scrollToRealTime?.();
         syncBox();
         sync2();
@@ -1055,7 +1059,7 @@ export function ReplayTrainer({
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       onDrawEnd: (e: any) => {
         snapLine(e);
-        setTimeout(() => {
+        timers.later(() => {
           // the end point is final only after this event; save what the snap made of it
           if (shiftRef.current) (snapLine(e), saveDrawings());
         }, 0);
@@ -1986,7 +1990,7 @@ export function ReplayTrainer({
     asideRef.current?.scrollTo({ top: 0 });
     setBias("");
     setWhy("");
-    setTimeout(() => reseedRef.current(undefined, undefined, true), 0); // fresh ticket
+    timers.later(() => reseedRef.current(undefined, undefined, true)); // fresh ticket
     setStatus(
       reason === "stop"
         ? "Stop-Loss erreicht"
