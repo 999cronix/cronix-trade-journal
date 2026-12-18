@@ -311,10 +311,20 @@ function BacktestToolbarImpl({
           >
             {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
           </button>
-          <ToolbarButton onClick={() => onStep(1)} disabled={!ready} title="Eine Kerze vor (→)">
+          <ToolbarButton
+            onClick={() => onStep(1)}
+            disabled={!ready}
+            title="Eine Kerze vor (→)"
+            aria-label="Eine Kerze vor"
+          >
             <SkipForward className="size-3.5" />
           </ToolbarButton>
-          <ToolbarButton onClick={() => onStep(10)} disabled={!ready} title="10 Kerzen vor">
+          <ToolbarButton
+            onClick={() => onStep(10)}
+            disabled={!ready}
+            title="10 Kerzen vor"
+            aria-label="10 Kerzen vor"
+          >
             <ChevronsRight className="size-3.5" />
           </ToolbarButton>
           <ToolbarButton
