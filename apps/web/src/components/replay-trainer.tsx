@@ -43,6 +43,7 @@ import { snapAngle } from "@/lib/backtest-snap";
 import { pushStatus, type StatusEntry } from "@/lib/backtest-status-log";
 import { useReplayPlayback } from "@/hooks/use-replay-playback";
 import { createLiveStore, useStableHandlers } from "@/hooks/use-live-store";
+import { hasUnsavedTrade } from "@/hooks/use-leave-guard";
 import { useConfirm } from "@/components/ui/use-confirm";
 import { cn, fmtMoney } from "@/lib/utils";
 import { postJson, useApi } from "@/lib/use-api";
@@ -177,6 +178,7 @@ export function ReplayTrainer({
   onCursor,
   onSettings,
   onBlindChange,
+  onUnsavedChange,
 }: {
   session: BacktestSession;
   /** Current session equity — risk sizing uses it, like a real account. */
@@ -187,6 +189,8 @@ export function ReplayTrainer({
   onCursor: (cursorAt: number, timeframe: string) => void;
   /** Tells the page header to hide the session name while blind mode is on. */
   onBlindChange?: (blind: boolean) => void;
+  /** True while leaving would lose something: open order/position or a trade not stored yet. */
+  onUnsavedChange?: (unsaved: boolean) => void;
   /** Saves contract / capital / leverage / risk changes made in the panel. */
   onSettings: (change: SessionSettingsChange) => void;
 }) {
@@ -2227,6 +2231,18 @@ export function ReplayTrainer({
       }
     };
   }, []);
+
+  // tell the page when leaving would lose a trade (BT-65, UX-40): it warns on close and on links
+  const unsaved = hasUnsavedTrade({
+    order: !!orderRef.current,
+    position: !!posRef.current,
+    lastSaved: last ? last.id !== null : null,
+  });
+  useEffect(() => {
+    onUnsavedChange?.(unsaved);
+    return () => onUnsavedChange?.(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unsaved]);
 
   // seed the ticket once data is there
   useEffect(() => {

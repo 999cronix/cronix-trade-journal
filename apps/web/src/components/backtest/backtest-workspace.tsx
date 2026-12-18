@@ -1,4 +1,5 @@
 "use client";
+import { LEAVE_MESSAGE, useLeaveGuard } from "@/hooks/use-leave-guard";
 import { useConfirm } from "@/components/ui/use-confirm";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -66,7 +67,11 @@ export function BacktestWorkspace() {
   );
 
   const open = (id: string) => router.push(`${pathname}?session=${id}`, { scroll: false });
-  const home = () => {
+  // an open position/order or an unstored trade: closing the tab or clicking a link asks first
+  const [unsaved, setUnsaved] = useState(false);
+  useLeaveGuard(unsaved);
+  const home = (force = false) => {
+    if (!force && unsaved && !window.confirm(LEAVE_MESSAGE)) return;
     void saver.flush();
     refreshList();
     router.push(pathname, { scroll: false });
@@ -138,7 +143,7 @@ export function BacktestWorkspace() {
     saver.cancel();
     await postJson(`/api/backtest/sessions/${session.id}`, { notes, ...saver.last() }, "PATCH");
     setWrapUp(false);
-    home();
+    home(true);
   };
 
   const deleteSession = async () => {
@@ -153,7 +158,7 @@ export function BacktestWorkspace() {
       return;
     await postJson(`/api/backtest/sessions/${session.id}`, undefined, "DELETE");
     removeDrawings(session.id);
-    home();
+    home(true);
   };
 
   if (!activeId)
@@ -178,7 +183,7 @@ export function BacktestWorkspace() {
           actions={
             <>
               <div className="flex min-w-0 items-center gap-2">
-                <Button variant="ghost" size="sm" onClick={home}>
+                <Button variant="ghost" size="sm" onClick={() => home()}>
                   <ArrowLeft /> Sessions
                 </Button>
                 {session && (
@@ -208,7 +213,7 @@ export function BacktestWorkspace() {
                     <FlaskConical className="size-3.5" /> Getrennt vom Journal
                   </span>
                 )}
-                <Button size="sm" variant="outline" onClick={home}>
+                <Button size="sm" variant="outline" onClick={() => home()}>
                   <Plus /> Neue Session
                 </Button>
                 {session && (
@@ -253,6 +258,7 @@ export function BacktestWorkspace() {
                 onCursor={onCursor}
                 onSettings={(change) => void onSettings(change)}
                 onBlindChange={setBlind}
+                onUnsavedChange={setUnsaved}
               />
             ) : (
               <div className="flex h-full items-center justify-center rounded-lg border text-body text-muted-foreground">
