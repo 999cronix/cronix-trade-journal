@@ -243,6 +243,7 @@ export function PendingOrderPanel({
   maxQty,
   sizeErr,
   onSize,
+  onStop,
   ladder,
   onCancel,
 }: {
@@ -252,6 +253,8 @@ export function PendingOrderPanel({
   maxQty: number;
   sizeErr: string;
   onSize: (value: string) => void;
+  /** typed stop, the alternative to dragging the stop line (A11Y-48) */
+  onStop: (value: string) => void;
   /** the take-profit ladder editor (owned by the trainer: it edits the chart lines) */
   ladder: ReactNode;
   onCancel: () => void;
@@ -291,7 +294,15 @@ export function PendingOrderPanel({
           </div>
           {sizeErr && <p className="mt-1 text-meta leading-snug text-loss-text">{sizeErr}</p>}
         </Field>
-        <Row label="Stop" value={fmtPx(o.sl)} />
+        <Field label="Stop-Loss">
+          <Input
+            key={`sl${o.sl}`}
+            defaultValue={fmtPx(o.sl)}
+            onBlur={(e) => onStop(e.target.value)}
+            inputMode="decimal"
+            className="h-8 font-mono text-body"
+          />
+        </Field>
         {ladder}
         <Row
           label="Risiko"

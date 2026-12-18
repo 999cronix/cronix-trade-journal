@@ -43,6 +43,7 @@ describe("PendingOrderPanel", () => {
         maxQty: 7,
         sizeErr: "",
         onSize: noop,
+        onStop: noop,
         ladder: createElement("div", null, "LADDER"),
         onCancel: noop,
         ...over,
@@ -55,6 +56,11 @@ describe("PendingOrderPanel", () => {
     expect(h).toContain("max 7 · auto aus Risiko %");
     expect(h).toContain("LADDER");
     expect(h).toContain("Order stornieren");
+  });
+  it("lets the stop be typed, not only dragged in the chart (A11Y-48)", () => {
+    const h = html();
+    expect(h).toContain("Stop-Loss");
+    expect(h).toContain('value="19900.00"');
   });
   it("shows a size error and the auto reset only for a manual size", () => {
     const h = html({ o: { ...o, autoSize: false }, sizeErr: "zu groß" });

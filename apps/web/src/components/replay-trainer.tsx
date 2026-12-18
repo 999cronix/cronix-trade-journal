@@ -1509,6 +1509,23 @@ export function ReplayTrainer({
     syncBox();
     bump();
   }
+  /** Typed stop of a resting order (the keyboard alternative to dragging the stop line). */
+  function setOrderStop(v: number) {
+    const o = orderRef.current;
+    if (!o || !Number.isFinite(v) || v === o.sl) return;
+    if (o.dir === "LONG" ? v >= o.price : v <= o.price) {
+      setStatus("Der Stop muss auf der Verlustseite des Einstiegs liegen.");
+      bump(); // resets the field to the valid stop
+      return;
+    }
+    o.sl = v;
+    if (o.autoSize) {
+      const q = Math.max(spec.step, autoQty(o.price, o.sl));
+      if (!ladderError({ contracts: q }, o.targets)) o.contracts = q;
+    }
+    syncBox();
+    bump();
+  }
   function setLevel(role: "sl", v: number, redraw = true) {
     const p = posRef.current;
     if (!p || !Number.isFinite(v)) return;
@@ -2737,6 +2754,7 @@ export function ReplayTrainer({
               maxQty={maxQty(o.price)}
               sizeErr={sizeErr}
               onSize={setOrderSize}
+              onStop={(v) => setOrderStop(rt(num(v)))}
               ladder={ladderEditor(o)}
               onCancel={cancelOrder}
             />
