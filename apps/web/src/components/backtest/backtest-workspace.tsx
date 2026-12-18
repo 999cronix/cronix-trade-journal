@@ -163,7 +163,7 @@ export function BacktestWorkspace() {
 
   if (!activeId)
     return (
-      <div>
+      <div lang="de">
         <FilterBar title="Backtest" />
         <StartScreen
           sessions={list?.sessions ?? []}
@@ -176,7 +176,7 @@ export function BacktestWorkspace() {
 
   return (
     <>
-      <div>
+      <div lang="de">
         <FilterBar
           title="Backtest"
           bare
