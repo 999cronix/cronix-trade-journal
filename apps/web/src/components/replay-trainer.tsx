@@ -1,30 +1,6 @@
 "use client";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from "react";
-import {
-  ArrowDown,
-  ArrowUp,
-  Camera,
-  Check,
-  ChevronDown,
-  ChevronsRight,
-  Columns2,
-  Crosshair,
-  History,
-  Pause,
-  Play,
-  Settings2,
-  SkipBack,
-  SkipForward,
-  Trash2,
-  X,
-} from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, Settings2, Trash2, X } from "lucide-react";
 import {
   aggregate,
   aggregateUpTo,
@@ -61,7 +37,6 @@ import {
   FIB_WRONG_WAY_HINT,
   fibWrongWay,
   parseFibLevels,
-  tooManyIndicators,
   undoApplies,
 } from "@/lib/backtest-practice";
 import { snapAngle } from "@/lib/backtest-snap";
@@ -87,7 +62,7 @@ import {
   setFibLevels,
   setHtfLevels,
 } from "./backtest/chart-overlays";
-import { IndicatorBadge, PracticeBanner, SetupTag } from "./backtest/deliberate-practice-bar";
+import { PracticeBanner, SetupTag } from "./backtest/deliberate-practice-bar";
 import { drawingsKey } from "./backtest/drawings";
 import { dropDrawingsAfter } from "@/lib/trainer-drawings";
 import { DrawingSettings, type EditedDrawing } from "./backtest/drawing-settings";
@@ -102,38 +77,22 @@ import {
   type DrawStyle,
   type ToolDef,
 } from "./backtest/drawing-tools";
+import { Badge, Field, PanelCard, Row, Segmented, ToolbarButton } from "./backtest/panel-parts";
+import { BacktestToolbar, labelOf, LOCK_REASON, otherIndex } from "./backtest/backtest-toolbar";
 import { CapitalNotice } from "./backtest/capital-notice";
 import { TargetLadder } from "./backtest/target-ladder";
 import { ToolStrip, type MagnetMode } from "./backtest/tool-strip";
 import { UndoBanner } from "@/components/ui/undo-banner";
-import {
-  activeLayerCount,
-  JumpMenu,
-  LayersMenu,
-  SettingsMenu,
-  ShortcutsMenu,
-} from "./backtest/toolbar-menus";
+import { activeLayerCount } from "./backtest/toolbar-menus";
 import type { BacktestSession, ClosedTradeInput } from "./backtest/types";
 
-const TFS = ["1m", "2m", "3m", "5m", "15m", "30m", "1h", "4h", "1d"];
 const FORWARD_DAYS = 6; // replay window ahead of the head; extended automatically at its end
 const CTX_DAYS = 90; // history behind the head — enough for 1d candles and HTF levels
 const BAR_SPACE = 6;
-const SPEEDS = [0.5, 1, 2, 5, 10];
 const BASE_MS = 60_000; // replay data is 1-minute
 const DAY = 86_400_000;
 const RIGHT_PAD = 200; // space right of the last candle; constant, so closing a trade never shifts the view
 const SNAP_OVERLAYS = new Set(["trendline", "arrow", "straightLine", "rayLine", "segment"]);
-const otherIndex = (s: string) => (s === "US100" ? "US500" : "US100");
-/** SMT compares the two indices; gold has no partner. */
-const hasSmt = (s: string) => s === "US100" || s === "US500";
-const labelOf = (s: string) =>
-  s.replace("US100", "NQ").replace("US500", "ES").replace("XAUUSD", "XAU");
-const INDEX_NAME: Record<string, string> = {
-  US100: "Nasdaq 100",
-  US500: "S&P 500",
-  XAUUSD: "Gold",
-};
 
 // user drawings saved per session: name, points and their whole look (extendData)
 type SavedDrawing = { name: string; points?: unknown; extendData?: unknown };
@@ -741,7 +700,6 @@ export function ReplayTrainer({
     }
     applyShown(shownRef.current + count * perStep());
   }
-  const LOCK_REASON = "Gesperrt, solange eine Position oder Order offen ist";
   function stepBack() {
     if (!chartRef.current) return;
     if (busy()) {
@@ -2345,221 +2303,66 @@ export function ReplayTrainer({
           onExpire={() => setTradeUndo(null)}
         />
       )}
-      {/* toolbar: market + timeframe | chart tools | replay */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border bg-card px-2 py-1.5">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-2 rounded-lg bg-muted px-3 py-1" title="1m-Daten">
-            <span className="text-body font-semibold">{blind ? "Blind" : session.contract}</span>
-            {!blind && (
-              <span className="text-meta text-muted-foreground">
-                · {INDEX_NAME[symbol] ?? symbol}
-              </span>
-            )}
-          </div>
-          <Segmented>
-            {TFS.map((t) => (
-              <ToolbarButton key={t} active={tf === t} onClick={() => pickTf(t)}>
-                {t}
-              </ToolbarButton>
-            ))}
-          </Segmented>
-        </div>
-        <div className="flex items-center gap-1">
-          {hasSmt(symbol) && (
-            <ToolbarButton
-              active={smt}
-              onClick={() => {
-                setMtf(null);
-                setSmt((v) => !v);
-              }}
-              disabled={!ready}
-              title={`SMT-Divergenz: zweiter Chart mit ${labelOf(otherIndex(symbol))}`}
-            >
-              <Columns2 className="size-3.5" /> SMT
-            </ToolbarButton>
-          )}
-          <ToolbarButton
-            active={!!mtf}
-            onClick={toggleMtf}
-            disabled={!ready || timeframesAbove(tf).length === 0}
-            title="Multi-TF: zweiter Chart mit größerem Zeitrahmen, zeitsynchron zum Replay (schließt SMT aus)"
-          >
-            <Columns2 className="size-3.5" /> Multi-TF
-          </ToolbarButton>
-          {mtf && (
-            <Segmented>
-              {timeframesAbove(tf).map((t) => (
-                <ToolbarButton key={t} active={mtf === t} onClick={() => setMtf(t)}>
-                  {t}
-                </ToolbarButton>
-              ))}
-            </Segmented>
-          )}
-          <LayersMenu
-            disabled={!ready}
-            sessions={sessionsOn}
-            onSessions={() => setSessionsOn((v) => !v)}
-            levels={lvlGroups}
-            onLevel={(g) => setLvlGroups((v) => ({ ...v, [g]: !v[g] }))}
-          />
-          {tooManyIndicators(layerCount) && <IndicatorBadge />}
-          <ToolbarButton
-            active={selectBar}
-            onClick={toggleSelectBar}
-            disabled={!ready || busy()}
-            title="Startpunkt per Klick auf eine Kerze wählen (Esc bricht ab)"
-          >
-            <Crosshair className="size-3.5" /> Startkerze
-          </ToolbarButton>
-          <JumpMenu
-            date={jumpDate}
-            onDate={setJumpDate}
-            time={jumpTime}
-            onTime={setJumpTime}
-            disabled={!ready}
-            jumpDisabled={!ready || busy() || !jumpDate}
-            jumpTitle={busy() ? "Erst Position/Order schließen" : "Zu diesem Zeitpunkt springen"}
-            onJump={() => jumpTo(new Date(`${jumpDate}T${jumpTime}:00`).getTime())}
-            onRandom={() => void jumpRandom()}
-            randomDisabled={!ready || busy()}
-            randomTitle="Zufälliger Handelstag – gegen Rückschau-Bias"
-          />
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          <div className="relative flex min-w-0 flex-col items-end leading-tight">
-            <span className="font-mono text-meta tabular-nums text-foreground">
-              {head
-                ? blind
-                  ? head.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })
-                  : head.toLocaleString("de-DE", {
-                      weekday: "short",
-                      day: "2-digit",
-                      month: "2-digit",
-                      year: "numeric",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })
-                : ""}
-            </span>
-            <span className="flex items-center gap-1">
-              <span
-                className="max-w-52 truncate text-meta text-muted-foreground"
-                title={status || undefined}
-              >
-                {status ||
-                  (busy()
-                    ? `← ${LOCK_REASON.toLowerCase()}`
-                    : ready && total > 1
-                      ? `${Math.floor((total - shownRef.current) / perStep())} Kerzen voraus`
-                      : "")}
-              </span>
-              <button
-                type="button"
-                aria-label="Meldungsverlauf"
-                aria-expanded={logOpen}
-                title="Letzte Meldungen"
-                onClick={() => setLogOpen((v) => !v)}
-                className="rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                <History className="size-3" />
-              </button>
-            </span>
-            {/* announced to screen readers; the time and the candle counter are not */}
-            <span className="sr-only" role="status" aria-live="polite">
-              {status}
-            </span>
-            {logOpen && (
-              <ul
-                aria-label="Meldungsverlauf"
-                className="absolute right-0 top-full z-30 mt-1 w-72 space-y-1 rounded-lg border bg-popover p-2 text-meta shadow-md"
-              >
-                {statusLog.length === 0 && (
-                  <li className="text-muted-foreground">Noch keine Meldungen.</li>
-                )}
-                {statusLog.map((entry) => (
-                  <li key={`${entry.at}-${entry.text}`} className="flex gap-2">
-                    <span className="shrink-0 font-mono tabular-nums text-muted-foreground">
-                      {new Date(entry.at).toLocaleTimeString("de-DE")}
-                    </span>
-                    <span className="min-w-0 break-words">{entry.text}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <div className="flex items-center gap-1 rounded-lg bg-muted/50 p-0.5">
-            {/* the wrapper carries the title: a disabled button swallows the hover (BT-10) */}
-            <span title={busy() ? `Zurück: ${LOCK_REASON}` : "Eine Kerze zurück (←)"}>
-              <ToolbarButton
-                onClick={stepBack}
-                disabled={!ready || busy()}
-                aria-label="Eine Kerze zurück"
-              >
-                <SkipBack className="size-3.5" />
-              </ToolbarButton>
-            </span>
-            <button
-              type="button"
-              onClick={togglePlay}
-              disabled={!ready}
-              title="Play/Pause (Leertaste)"
-              aria-label={playing ? "Pause" : "Play"}
-              className="inline-flex h-7 w-9 items-center justify-center rounded-md border-2 border-[var(--focus)] bg-[var(--selected-bg)] text-foreground transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-            >
-              {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
-            </button>
-            <ToolbarButton onClick={() => step(1)} disabled={!ready} title="Eine Kerze vor (→)">
-              <SkipForward className="size-3.5" />
-            </ToolbarButton>
-            <ToolbarButton onClick={() => step(10)} disabled={!ready} title="10 Kerzen vor">
-              <ChevronsRight className="size-3.5" />
-            </ToolbarButton>
-            <ToolbarButton
-              active={stepOne}
-              onClick={() => saveStepOne(!stepOne)}
-              title={
-                stepOne
-                  ? "Schritt: 1 Minute, unabhängig vom Timeframe (klicken für ganze Kerze)"
-                  : "Schritt: eine ganze Kerze des Timeframes (klicken für 1 Minute)"
-              }
-            >
-              {stepOne ? "1m-Schritt" : "Kerzen-Schritt"}
-            </ToolbarButton>
-          </div>
-          <Segmented>
-            {SPEEDS.map((s) => (
-              <ToolbarButton
-                key={s}
-                active={speed === s}
-                onClick={() => {
-                  setSpeed(s);
-                  if (isRunning()) startPlay(s);
-                }}
-                title={`Replay-Geschwindigkeit ${s}×`}
-              >
-                {s}×
-              </ToolbarButton>
-            ))}
-          </Segmented>
-          <ToolbarButton
-            onClick={takeShot}
-            disabled={!ready}
-            title="Chart-Screenshot speichern (P)"
-            aria-label="Chart-Screenshot speichern"
-          >
-            <Camera className="size-3.5" />
-          </ToolbarButton>
-          <ShortcutsMenu />
-          <SettingsMenu
-            screenshots={screenshots}
-            onScreenshots={saveScreenshots}
-            blind={blind}
-            onBlind={saveBlind}
-            fibLevels={fibLevels}
-            onFibLevel={toggleFibLevel}
-          />
-        </div>
-      </div>
+      <BacktestToolbar
+        contract={session.contract}
+        symbol={symbol}
+        blind={blind}
+        ready={ready}
+        busy={busy()}
+        tf={tf}
+        onTf={pickTf}
+        smt={smt}
+        toggleSmt={() => {
+          setMtf(null);
+          setSmt((v) => !v);
+        }}
+        mtf={mtf}
+        setMtf={setMtf}
+        toggleMtf={toggleMtf}
+        sessionsOn={sessionsOn}
+        toggleSessions={() => setSessionsOn((v) => !v)}
+        lvlGroups={lvlGroups}
+        toggleLevel={(g) => setLvlGroups((v) => ({ ...v, [g]: !v[g] }))}
+        layerCount={layerCount}
+        selectBar={selectBar}
+        onToggleSelectBar={toggleSelectBar}
+        jumpDate={jumpDate}
+        onJumpDate={setJumpDate}
+        jumpTime={jumpTime}
+        onJumpTime={setJumpTime}
+        onJump={() => jumpTo(new Date(`${jumpDate}T${jumpTime}:00`).getTime())}
+        onRandom={() => void jumpRandom()}
+        head={head}
+        status={status}
+        statusLine={
+          status ||
+          (busy()
+            ? `← ${LOCK_REASON.toLowerCase()}`
+            : ready && total > 1
+              ? `${Math.floor((total - shownRef.current) / perStep())} Kerzen voraus`
+              : "")
+        }
+        logOpen={logOpen}
+        onToggleLog={() => setLogOpen((v) => !v)}
+        statusLog={statusLog}
+        playing={playing}
+        onStepBack={stepBack}
+        onTogglePlay={togglePlay}
+        onStep={step}
+        stepOne={stepOne}
+        onStepOne={saveStepOne}
+        speed={speed}
+        onSpeed={(s) => {
+          setSpeed(s);
+          if (isRunning()) startPlay(s);
+        }}
+        onShot={takeShot}
+        screenshots={screenshots}
+        onScreenshots={saveScreenshots}
+        onBlind={saveBlind}
+        fibLevels={fibLevels}
+        onFibLevel={toggleFibLevel}
+      />
 
       <div className="flex min-h-0 flex-1 gap-2">
         {/* drawing tools — grouped like TradingView's left toolbar */}
@@ -3356,31 +3159,6 @@ export function ReplayTrainer({
 function Divider() {
   return <span className="mx-0.5 h-5 w-px bg-border" />;
 }
-function Segmented({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <div className={cn("flex items-center gap-0.5 rounded-lg bg-muted p-0.5", className)}>
-      {children}
-    </div>
-  );
-}
-function ToolbarButton({
-  active,
-  className,
-  ...props
-}: ComponentProps<"button"> & { active?: boolean }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      className={cn(
-        "inline-flex h-7 items-center justify-center gap-1 rounded-md px-2 text-meta text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40",
-        active && "bg-brand/15 text-brand hover:bg-brand/20 hover:text-brand",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
 function IconTool({
   label,
   active,
@@ -3447,41 +3225,6 @@ function Swatches({ value, onPick }: { value?: string; onPick: (c: string) => vo
     </div>
   );
 }
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return (
-    <label className="block space-y-1">
-      <span className="flex items-baseline justify-between text-meta text-muted-foreground">
-        {label}
-        {hint && <span className="font-normal opacity-80">{hint}</span>}
-      </span>
-      {children}
-    </label>
-  );
-}
-function PanelCard({ children }: { children: ReactNode }) {
-  return <div className="space-y-1.5 rounded-lg border bg-background/40 p-3">{children}</div>;
-}
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex justify-between text-meta">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="font-mono tabular-nums">{value}</span>
-    </div>
-  );
-}
-function Badge({ tone, children }: { tone: "profit" | "loss"; children: ReactNode }) {
-  return (
-    <span
-      className={cn(
-        "rounded-md px-2 py-0.5 text-meta",
-        tone === "profit" ? "bg-profit/15 text-profit" : "bg-loss/15 text-loss-text",
-      )}
-    >
-      {children}
-    </span>
-  );
-}
-
 /** Contract, capital, leverage and risk — edited right in the session, saved on blur / Enter. */
 function AccountSettings({
   session,
