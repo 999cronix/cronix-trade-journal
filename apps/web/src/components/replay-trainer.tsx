@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, Check, ChevronDown, Settings2, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Settings2, Trash2, X } from "lucide-react";
 import {
   aggregate,
   aggregateUpTo,
@@ -62,7 +62,7 @@ import {
   setFibLevels,
   setHtfLevels,
 } from "./backtest/chart-overlays";
-import { PracticeBanner, SetupTag } from "./backtest/deliberate-practice-bar";
+import { PracticeBanner } from "./backtest/deliberate-practice-bar";
 import { drawingsKey } from "./backtest/drawings";
 import { dropDrawingsAfter } from "@/lib/trainer-drawings";
 import { DrawingSettings, type EditedDrawing } from "./backtest/drawing-settings";
@@ -77,7 +77,17 @@ import {
   type DrawStyle,
   type ToolDef,
 } from "./backtest/drawing-tools";
-import { Badge, Field, PanelCard, Row, Segmented, ToolbarButton } from "./backtest/panel-parts";
+import {
+  Badge,
+  Field,
+  fmtPx,
+  num,
+  PanelCard,
+  Row,
+  Segmented,
+  ToolbarButton,
+} from "./backtest/panel-parts";
+import { OrderSideToggle, OrderTicketPanel } from "./backtest/order-ticket-panel";
 import { BacktestToolbar, labelOf, LOCK_REASON, otherIndex } from "./backtest/backtest-toolbar";
 import { CapitalNotice } from "./backtest/capital-notice";
 import { TargetLadder } from "./backtest/target-ladder";
@@ -155,11 +165,6 @@ const EMOTION_LABELS: Record<string, string> = {
   Frustrated: "Frustriert",
   Tired: "Müde",
 };
-const num = (s: string) => {
-  const v = parseFloat(s.replace(",", "."));
-  return Number.isFinite(v) ? v : NaN;
-};
-const fmtPx = (v: number) => v.toFixed(2);
 
 /** Blind mode on a chart: no dates on the time axis, the crosshair or the candle tooltip. */
 function blindStyle(chart: ReturnType<typeof import("klinecharts").init> | null, blind: boolean) {
@@ -2567,56 +2572,16 @@ export function ReplayTrainer({
               />
             </div>
           )}
-          {/* long / short, TradingView order-panel style */}
           {!p && !o && !last && (
-            <div className="grid grid-cols-2 gap-1.5 p-3 pb-2">
-              {(["SHORT", "LONG"] as const).map((d) => {
-                const active = side === d;
-                const tone = d === "LONG" ? "profit" : "loss";
-                return (
-                  <button
-                    key={d}
-                    type="button"
-                    disabled={busy()}
-                    aria-pressed={active}
-                    aria-keyshortcuts={d === "LONG" ? "B" : "S"}
-                    onClick={() => {
-                      setSide(d);
-                      reseed(d);
-                    }}
-                    className={cn(
-                      "flex flex-col items-start rounded-lg border px-3 py-2 text-left transition-colors disabled:opacity-50",
-                      active
-                        ? tone === "profit"
-                          ? "border-profit bg-profit/15"
-                          : "border-loss bg-loss/15"
-                        : "border-border hover:bg-accent",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "flex items-center gap-1 text-meta",
-                        tone === "profit" ? "text-profit" : "text-loss-text",
-                      )}
-                    >
-                      {d === "LONG" ? (
-                        <ArrowUp aria-hidden className="size-3.5" />
-                      ) : (
-                        <ArrowDown aria-hidden className="size-3.5" />
-                      )}
-                      {d === "LONG" ? "Kaufen" : "Verkaufen"}
-                      <kbd className="font-normal text-muted-foreground">
-                        {d === "LONG" ? "B" : "S"}
-                      </kbd>
-                      {active && <Check aria-hidden className="size-3.5" />}
-                    </span>
-                    <span className="font-mono text-body tabular-nums">
-                      {market ? fmtPx(market) : "–"}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            <OrderSideToggle
+              side={side}
+              busy={busy()}
+              market={market}
+              onSide={(d) => {
+                setSide(d);
+                reseed(d);
+              }}
+            />
           )}
 
           {!ready && <p className="px-3 text-meta text-muted-foreground">Kursdaten laden…</p>}
@@ -2810,204 +2775,51 @@ export function ReplayTrainer({
           )}
 
           {ready && !p && !o && !last && (
-            <div className="space-y-3 px-3 pb-3">
-              <SetupTag
-                playbooks={playbookData?.playbooks ?? []}
-                setup={setupTag}
-                onSetup={setSetupTag}
-                trigger={trigger}
-                onTrigger={setTrigger}
-              />
-              <button
-                type="button"
-                aria-expanded={biasOpen}
-                aria-controls="bias-why"
-                onClick={() => setBiasOpen(!biasOpen)}
-                className="flex w-full items-center gap-2 rounded-md border px-3 py-1.5 text-left text-meta hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                <ChevronDown
-                  aria-hidden
-                  className={cn("size-3.5 shrink-0 transition-transform", biasOpen && "rotate-180")}
-                />
-                <span className="font-semibold">Bias & Begründung</span>
-                <span className="ml-auto truncate text-muted-foreground">
-                  Bias:{" "}
-                  {bias === "bearish"
-                    ? "Bearish"
-                    : bias === "bullish"
-                      ? "Bullish"
-                      : bias === "neutral"
-                        ? "Neutral"
-                        : "–"}
-                  {why.trim() ? (
-                    <>
-                      {" "}
-                      · Begründung <Check aria-hidden="true" className="inline size-3" />
-                    </>
-                  ) : null}
-                </span>
-              </button>
-              {biasOpen && (
-                <div id="bias-why" className="space-y-3">
-                  <Segmented className="w-full">
-                    {(["bearish", "neutral", "bullish"] as const).map((b) => (
-                      <ToolbarButton
-                        key={b}
-                        className="h-9 flex-1 text-body"
-                        active={bias === b}
-                        onClick={() => setBias(bias === b ? "" : b)}
-                      >
-                        {b === "bearish" ? (
-                          <>
-                            <ArrowDown aria-hidden="true" className="mr-1 inline size-3" />
-                            Bearish
-                          </>
-                        ) : b === "bullish" ? (
-                          <>
-                            <ArrowUp aria-hidden="true" className="mr-1 inline size-3" />
-                            Bullish
-                          </>
-                        ) : (
-                          "Neutral"
-                        )}
-                      </ToolbarButton>
-                    ))}
-                  </Segmented>
-                  <Textarea
-                    value={why}
-                    onChange={(e) => setWhy(e.target.value)}
-                    rows={3}
-                    placeholder="Warum dieser Trade? Was erwarte ich?"
-                    className="text-body"
-                  />
-                </div>
-              )}
-              <Segmented className="w-full">
-                {(["market", "limit", "stop"] as const).map((t) => (
-                  <ToolbarButton
-                    key={t}
-                    className="flex-1"
-                    active={otype === t}
-                    onClick={() => {
-                      setOtype(t);
-                      if (t !== "market" && !(num(priceIn) > 0)) setPriceIn(fmtPx(rt(market)));
-                    }}
-                  >
-                    {t === "market" ? "Market" : t === "limit" ? "Limit" : "Stop"}
-                  </ToolbarButton>
-                ))}
-              </Segmented>
-              {otype !== "market" && (
-                <Field label="Preis">
-                  <Input
-                    value={priceIn}
-                    onChange={(e) => setPriceIn(e.target.value)}
-                    inputMode="decimal"
-                    className="h-8 font-mono text-body"
-                  />
-                </Field>
-              )}
-              <Field
-                label="Stop-Loss"
-                hint={
-                  ticketSl > 0 && ticketEntry > 0
-                    ? `${fmtPx(Math.abs(ticketEntry - ticketSl))} Pkt`
-                    : undefined
-                }
-              >
-                <Input
-                  value={slIn}
-                  onChange={(e) => setSlIn(e.target.value)}
-                  inputMode="decimal"
-                  className="h-8 font-mono text-body"
-                />
-              </Field>
-              <TargetLadder
-                rows={[{ price: tpIn, pct: tp1Pct }, ...extraTps]}
-                dir={side}
-                entry={ticketEntry}
-                risk={Math.abs(ticketEntry - ticketSl)}
-                qtys={splitTargets(
-                  Math.max(0, ticketQty),
-                  [{ price: tpIn, pct: tp1Pct }, ...extraTps].map((r) => num(r.pct)),
-                  spec.step,
-                )}
-                contracts={Math.max(0, ticketQty)}
-                step={spec.step}
-                unit={spec.unit}
-                pointValue={spec.pointValue}
-                fmtPx={fmtPx}
-                commit="change"
-                onPrice={(i, v) =>
-                  i === 0
-                    ? setTpIn(v)
-                    : setExtraTps(extraTps.map((r, j) => (j === i - 1 ? { ...r, price: v } : r)))
-                }
-                onPct={(i, v) =>
-                  i === 0
-                    ? setTp1Pct(v)
-                    : setExtraTps(extraTps.map((r, j) => (j === i - 1 ? { ...r, pct: v } : r)))
-                }
-                onRemove={removeTicketRow}
-                onAdd={() => (tpIn.trim() ? addTarget() : ticketPreset([100]))}
-                onPreset={ticketPreset}
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <Field
-                  label={spec.unit}
-                  hint={`max ${maxQty(ticketEntry)} · ${qtyIn.trim() ? "manuell" : "auto"}`}
-                >
-                  <Input
-                    value={qtyIn}
-                    onChange={(e) => setQtyIn(e.target.value)}
-                    inputMode={spec.step < 1 ? "decimal" : "numeric"}
-                    placeholder={String(Math.max(0, ticketQty))}
-                    className="h-8 font-mono text-body"
-                  />
-                </Field>
-                <div className="rounded-lg bg-muted px-3 py-1.5">
-                  <div className="text-meta text-muted-foreground">Risiko</div>
-                  <div className="font-mono text-body tabular-nums text-loss-text">
-                    {ticketRisk ? fmtMoney(-ticketRisk) : "–"}
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => reseed()}
-                className="inline-flex min-h-6 items-center text-meta text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-              >
-                SL/TP aus ATR neu setzen
-              </button>
-              <div className="sticky bottom-0 -mx-3 space-y-2 border-t bg-card px-3 py-3">
-                {ticketError && (
-                  <p role="alert" className="text-meta text-loss-text">
-                    {ticketError}
-                  </p>
-                )}
-                <Button
-                  className={cn(
-                    "w-full text-white",
-                    side === "LONG" ? "bg-profit hover:bg-profit/90" : "bg-loss hover:bg-loss/90",
-                  )}
-                  disabled={!!ticketError}
-                  onClick={placeFromTicket}
-                >
-                  {!afford.ok ? (
-                    "Zu wenig Kapital"
-                  ) : (
-                    <>
-                      {side === "LONG" ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}
-                      {side === "LONG" ? "Kaufen" : "Verkaufen"} {Math.max(0, ticketQty)}{" "}
-                      {session.contract}{" "}
-                      {otype === "market"
-                        ? "Market"
-                        : `${otype === "limit" ? "Limit" : "Stop"} @ ${priceIn}`}
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
+            <OrderTicketPanel
+              contract={session.contract}
+              spec={spec}
+              side={side}
+              playbooks={playbookData?.playbooks ?? []}
+              setupTag={setupTag}
+              setSetupTag={setSetupTag}
+              trigger={trigger}
+              setTrigger={setTrigger}
+              biasOpen={biasOpen}
+              setBiasOpen={setBiasOpen}
+              bias={bias}
+              setBias={setBias}
+              why={why}
+              setWhy={setWhy}
+              otype={otype}
+              onOtype={(t) => {
+                setOtype(t);
+                if (t !== "market" && !(num(priceIn) > 0)) setPriceIn(fmtPx(rt(market)));
+              }}
+              priceIn={priceIn}
+              setPriceIn={setPriceIn}
+              slIn={slIn}
+              setSlIn={setSlIn}
+              tpIn={tpIn}
+              setTpIn={setTpIn}
+              tp1Pct={tp1Pct}
+              setTp1Pct={setTp1Pct}
+              extraTps={extraTps}
+              setExtraTps={setExtraTps}
+              ticketEntry={ticketEntry}
+              ticketSl={ticketSl}
+              ticketQty={ticketQty}
+              ticketRisk={ticketRisk}
+              ticketError={ticketError}
+              maxQty={maxQty(ticketEntry)}
+              qtyIn={qtyIn}
+              setQtyIn={setQtyIn}
+              affordOk={afford.ok}
+              addTarget={addTarget}
+              ticketPreset={ticketPreset}
+              removeTicketRow={removeTicketRow}
+              onReseed={reseed}
+              onPlace={placeFromTicket}
+            />
           )}
 
           {ready && o && (

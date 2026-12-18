@@ -71,3 +71,10 @@ export function Badge({ tone, children }: { tone: "profit" | "loss"; children: R
     </span>
   );
 }
+
+/** Parses a typed number (comma or point); NaN when it is not one. */
+export const num = (s: string) => {
+  const v = parseFloat(s.replace(",", "."));
+  return Number.isFinite(v) ? v : NaN;
+};
+export const fmtPx = (v: number) => v.toFixed(2);
