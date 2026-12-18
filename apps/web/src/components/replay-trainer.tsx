@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, Settings2, Trash2, X } from "lucide-react";
+import { Settings2, Trash2 } from "lucide-react";
 import {
   aggregate,
   aggregateUpTo,
@@ -11,7 +11,6 @@ import {
   chartWithinCursor,
 } from "@/lib/trainer-bars";
 import { computeLevels, NO_LEVELS, type LevelGroups } from "@/lib/trainer-levels";
-import { EMOTIONS } from "@/lib/trade-plan";
 import {
   averageExit,
   breakEvenStop,
@@ -45,9 +44,7 @@ import { useReplayPlayback } from "@/hooks/use-replay-playback";
 import { useConfirm } from "@/components/ui/use-confirm";
 import { cn, fmtMoney } from "@/lib/utils";
 import { postJson, useApi } from "@/lib/use-api";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import {
   applyChartTheme,
   C_LINE,
@@ -77,16 +74,7 @@ import {
   type DrawStyle,
   type ToolDef,
 } from "./backtest/drawing-tools";
-import {
-  Badge,
-  Field,
-  fmtPx,
-  num,
-  PanelCard,
-  Row,
-  Segmented,
-  ToolbarButton,
-} from "./backtest/panel-parts";
+import { Field, fmtPx, num, Segmented, ToolbarButton } from "./backtest/panel-parts";
 import { OrderSideToggle, OrderTicketPanel } from "./backtest/order-ticket-panel";
 import { BacktestToolbar, labelOf, LOCK_REASON, otherIndex } from "./backtest/backtest-toolbar";
 import { CapitalNotice } from "./backtest/capital-notice";
@@ -94,7 +82,20 @@ import { TargetLadder } from "./backtest/target-ladder";
 import { ToolStrip, type MagnetMode } from "./backtest/tool-strip";
 import { UndoBanner } from "@/components/ui/undo-banner";
 import { activeLayerCount } from "./backtest/toolbar-menus";
-import type { BacktestSession, ClosedTradeInput } from "./backtest/types";
+import type {
+  BacktestSession,
+  ClosedTradeInput,
+  LastTrade,
+  Pending,
+  Pos,
+  Target,
+} from "./backtest/types";
+import {
+  LastTradeReview,
+  OpenPositionPanel,
+  orderLabel,
+  PendingOrderPanel,
+} from "./backtest/positions-and-history-panel";
 
 const FORWARD_DAYS = 6; // replay window ahead of the head; extended automatically at its end
 const CTX_DAYS = 90; // history behind the head — enough for 1d candles and HTF levels
@@ -107,64 +108,7 @@ const SNAP_OVERLAYS = new Set(["trendline", "arrow", "straightLine", "rayLine", 
 // user drawings saved per session: name, points and their whole look (extendData)
 type SavedDrawing = { name: string; points?: unknown; extendData?: unknown };
 
-/** One take-profit: its price, the share of the size it closes, and once hit, its fill. */
-type Target = {
-  price: number;
-  pct: number;
-  /** a moved target only counts on bars after the move */
-  since: number;
-  filled?: { price: number; at: number };
-};
 const tp1Of = (x: { targets: Target[] }) => x.targets[0]?.price ?? null;
-
-type Pending = {
-  dir: Direction;
-  type: "limit" | "stop";
-  price: number;
-  sl: number;
-  targets: Target[];
-  contracts: number;
-  placedAt: number;
-  /** Size follows the 1R budget when entry/SL are dragged (false = typed manually). */
-  autoSize: boolean;
-  bias: string;
-  notes: string;
-};
-type Pos = {
-  dir: Direction;
-  orderType: OrderType;
-  entry: number;
-  sl: number;
-  targets: Target[];
-  contracts: number;
-  entryAt: number;
-  slSince: number;
-  /** Initial stop — R stays measured against it after a move to break-even. */
-  stop0: number;
-  bias: string;
-  notes: string;
-};
-type LastTrade = {
-  input: ClosedTradeInput;
-  pnl: number;
-  r: number;
-  id: string | null;
-  error: string;
-};
-
-const orderLabel = (dir: Direction, type: OrderType) =>
-  `${dir === "LONG" ? "Buy" : "Sell"} ${type === "limit" ? "Limit" : type === "stop" ? "Stop" : "Market"}`;
-// the stored emotion values stay English; the review shows these German labels
-const EMOTION_LABELS: Record<string, string> = {
-  Calm: "Ruhig",
-  Focused: "Fokussiert",
-  Confident: "Selbstsicher",
-  Impatient: "Ungeduldig",
-  Anxious: "Ängstlich",
-  FOMO: "FOMO",
-  Frustrated: "Frustriert",
-  Tired: "Müde",
-};
 
 /** Blind mode on a chart: no dates on the time axis, the crosshair or the candle tooltip. */
 function blindStyle(chart: ReturnType<typeof import("klinecharts").init> | null, blind: boolean) {
@@ -2588,190 +2532,21 @@ export function ReplayTrainer({
 
           {/* the trade that just closed: its review is all the panel shows until it is saved */}
           {last && !p && !o && (
-            <div className="space-y-3 p-3">
-              <div className="flex items-center justify-between">
-                <span className="text-meta text-muted-foreground">Trade beendet</span>
-                <span className="text-meta text-muted-foreground">
-                  {last.error ? "" : last.id ? "gespeichert" : "speichert…"}
-                </span>
-              </div>
-              <div className="flex items-baseline justify-between">
-                <span
-                  className={cn(
-                    "font-mono text-figure tabular-nums",
-                    last.pnl > 0 ? "text-profit" : last.pnl < 0 ? "text-loss-text" : "",
-                  )}
-                >
-                  {fmtMoney(last.pnl)}
-                </span>
-                <span className="font-mono text-body tabular-nums text-muted-foreground">
-                  {last.r >= 0 ? "+" : ""}
-                  {last.r.toFixed(2)}R ·{" "}
-                  {last.input.exitReason === "stop"
-                    ? "Stop"
-                    : last.input.exitReason === "target"
-                      ? "Ziel"
-                      : "Manuell"}
-                </span>
-              </div>
-              {last.input.exits && (
-                <ul className="divide-y rounded-lg border text-meta">
-                  {last.input.exits.map((x, i) => {
-                    const move =
-                      (last.input.direction === "LONG"
-                        ? x.price - last.input.entry
-                        : last.input.entry - x.price) *
-                      spec.pointValue *
-                      x.qty;
-                    return (
-                      <li key={i} className="flex items-center gap-2 px-3 py-1.5">
-                        <span className="w-14 font-semibold">
-                          {x.reason.startsWith("tp")
-                            ? x.reason.toUpperCase()
-                            : x.reason === "stop"
-                              ? "Stop"
-                              : "Manuell"}
-                        </span>
-                        <span className="font-mono tabular-nums text-muted-foreground">
-                          {fmtPx(x.price)} · {x.qty}×
-                        </span>
-                        <span
-                          className={cn(
-                            "ml-auto font-mono tabular-nums",
-                            move >= 0 ? "text-profit" : "text-loss-text",
-                          )}
-                        >
-                          {fmtMoney(move)}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              {last.error && <p className="text-meta text-loss-text">{last.error}</p>}
-              {last.id && (
-                <>
-                  <select
-                    aria-label="Setup / Playbook"
-                    value={review.playbookId}
-                    onChange={(e) => setReview({ ...review, playbookId: e.target.value })}
-                    className="h-8 w-full rounded-md border border-input bg-transparent px-2 text-meta"
-                  >
-                    <option value="">Setup / Playbook wählen…</option>
-                    {playbookData?.playbooks.map((pb) => (
-                      <option key={pb.id} value={pb.id}>
-                        {pb.name}
-                      </option>
-                    ))}
-                  </select>
-                  <Textarea
-                    value={review.mistakes}
-                    onChange={(e) => setReview({ ...review, mistakes: e.target.value })}
-                    rows={2}
-                    placeholder="Fehler"
-                    aria-label="Fehler"
-                    className="text-meta"
-                  />
-                  <Textarea
-                    value={review.learnings}
-                    onChange={(e) => setReview({ ...review, learnings: e.target.value })}
-                    rows={2}
-                    placeholder="Lernpunkt"
-                    aria-label="Lernpunkt"
-                    className="text-meta"
-                  />
-                  <Textarea
-                    value={review.thoughts}
-                    onChange={(e) => setReview({ ...review, thoughts: e.target.value })}
-                    rows={2}
-                    placeholder="Gedanken: Warum hast du den Trade genommen?"
-                    aria-label="Gedanken: Warum hast du den Trade genommen?"
-                    className="text-meta"
-                  />
-                  <div className="flex flex-wrap items-center gap-1 text-meta">
-                    <span className="text-muted-foreground">Plan:</span>
-                    {([true, false] as const).map((v) => (
-                      <button
-                        key={String(v)}
-                        type="button"
-                        aria-pressed={review.followedPlan === v}
-                        onClick={() =>
-                          setReview({
-                            ...review,
-                            followedPlan: review.followedPlan === v ? null : v,
-                          })
-                        }
-                        className={cn(
-                          "min-h-6 rounded border px-1.5 py-0.5 hover:bg-accent",
-                          review.followedPlan === v &&
-                            "border-[var(--focus)] bg-[var(--selected-bg)] text-foreground",
-                        )}
-                      >
-                        {v ? "befolgt" : "gebrochen"}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex flex-wrap gap-1 text-meta">
-                    {EMOTIONS.map((e) => (
-                      <button
-                        key={e}
-                        type="button"
-                        aria-pressed={review.emotion === e}
-                        onClick={() =>
-                          setReview({ ...review, emotion: review.emotion === e ? null : e })
-                        }
-                        className={cn(
-                          "min-h-6 rounded border px-1.5 py-0.5 hover:bg-accent",
-                          review.emotion === e &&
-                            "border-[var(--focus)] bg-[var(--selected-bg)] text-foreground",
-                        )}
-                      >
-                        {EMOTION_LABELS[e] ?? e}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex gap-1.5">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="flex-1"
-                      onClick={() => void finishReview()}
-                    >
-                      Review speichern
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="flex-1"
-                      disabled={critiqueBusy}
-                      onClick={() => void askCritique()}
-                    >
-                      {critiqueBusy ? "Mentor denkt…" : "Mentor-Kritik"}
-                    </Button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLast(null);
-                      setCritique(null);
-                    }}
-                    className="min-h-6 w-full text-center text-meta text-muted-foreground hover:text-foreground"
-                  >
-                    Ohne Review weiter
-                  </button>
-                  {critique && (
-                    <div className="space-y-1 rounded-md bg-muted p-2 text-meta">
-                      <p className="whitespace-pre-wrap leading-relaxed">{critique.text}</p>
-                      {critique.sources.length > 0 && (
-                        <p className="text-meta text-muted-foreground">
-                          Wissensbasis: {critique.sources.map((s) => s.title).join(" · ")}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
+            <LastTradeReview
+              last={last}
+              spec={spec}
+              review={review}
+              setReview={setReview}
+              playbooks={playbookData?.playbooks ?? []}
+              critique={critique}
+              critiqueBusy={critiqueBusy}
+              onSave={() => void finishReview()}
+              onCritique={() => void askCritique()}
+              onSkip={() => {
+                setLast(null);
+                setCritique(null);
+              }}
+            />
           )}
 
           {ready && !p && !o && !last && (
@@ -2823,143 +2598,31 @@ export function ReplayTrainer({
           )}
 
           {ready && o && (
-            <div className="space-y-3 px-3 pb-3">
-              <PanelCard>
-                <div className="flex items-center justify-between">
-                  <Badge tone={o.dir === "LONG" ? "profit" : "loss"}>
-                    {o.dir === "LONG" ? (
-                      <ArrowUp aria-hidden="true" className="mr-1 inline size-3" />
-                    ) : (
-                      <ArrowDown aria-hidden="true" className="mr-1 inline size-3" />
-                    )}
-                    {orderLabel(o.dir, o.type)}
-                  </Badge>
-                  <span className="text-meta text-muted-foreground">wartet auf Ausführung</span>
-                </div>
-                <Row label="Preis" value={fmtPx(o.price)} />
-                <Field
-                  label={spec.unit}
-                  hint={`max ${maxQty(o.price)} · ${o.autoSize ? "auto aus Risiko %" : "manuell"}`}
-                >
-                  <div className="flex gap-1.5">
-                    <Input
-                      key={`q${o.contracts}${sizeErr}`}
-                      defaultValue={String(o.contracts)}
-                      onBlur={(e) => setOrderSize(e.target.value)}
-                      inputMode={spec.step < 1 ? "decimal" : "numeric"}
-                      className="h-8 font-mono text-body"
-                    />
-                    {!o.autoSize && (
-                      <Button size="sm" variant="outline" onClick={() => setOrderSize("")}>
-                        auto
-                      </Button>
-                    )}
-                  </div>
-                  {sizeErr && (
-                    <p className="mt-1 text-meta leading-snug text-loss-text">{sizeErr}</p>
-                  )}
-                </Field>
-                <Row label="Stop" value={fmtPx(o.sl)} />
-                {ladderEditor(o)}
-                <Row
-                  label="Risiko"
-                  value={fmtMoney(-Math.abs(o.price - o.sl) * spec.pointValue * o.contracts)}
-                />
-              </PanelCard>
-              <p className="text-meta text-muted-foreground">
-                SL/TP lassen sich im Chart ziehen. Vorspulen, bis die Order ausgelöst wird.
-              </p>
-              <Button variant="outline" className="w-full" onClick={cancelOrder}>
-                <X /> Order stornieren
-              </Button>
-            </div>
+            <PendingOrderPanel
+              o={o}
+              spec={spec}
+              maxQty={maxQty(o.price)}
+              sizeErr={sizeErr}
+              onSize={setOrderSize}
+              ladder={ladderEditor(o)}
+              onCancel={cancelOrder}
+            />
           )}
 
           {ready && p && (
-            <div className="space-y-3 px-3 pb-3">
-              <PanelCard>
-                <div className="flex items-center justify-between">
-                  <Badge tone={p.dir === "LONG" ? "profit" : "loss"}>
-                    {p.dir === "LONG" ? (
-                      <>
-                        <ArrowUp aria-hidden="true" className="mr-1 inline size-3" />
-                        Long
-                      </>
-                    ) : (
-                      <>
-                        <ArrowDown aria-hidden="true" className="mr-1 inline size-3" />
-                        Short
-                      </>
-                    )}{" "}
-                    {p.contracts}× {session.contract}
-                  </Badge>
-                  <span className="font-mono text-meta text-muted-foreground">
-                    @ {fmtPx(p.entry)}
-                  </span>
-                </div>
-                <div className="flex items-baseline justify-between pt-1">
-                  <span
-                    className={cn(
-                      "font-mono text-figure-sm tabular-nums",
-                      openUsd > 0 ? "text-profit" : openUsd < 0 ? "text-loss-text" : "",
-                    )}
-                  >
-                    {fmtMoney(openUsd)}
-                  </span>
-                  <span
-                    className={cn(
-                      "font-mono text-body tabular-nums",
-                      openR > 0
-                        ? "text-profit"
-                        : openR < 0
-                          ? "text-loss-text"
-                          : "text-muted-foreground",
-                    )}
-                  >
-                    {openR >= 0 ? "+" : ""}
-                    {openR.toFixed(2)}R
-                  </span>
-                </div>
-                <Row
-                  label="MFE / MAE"
-                  value={`${(excRef.current.mfe / Math.abs(p.entry - p.stop0 || 1)).toFixed(2)}R / ${(excRef.current.mae / Math.abs(p.entry - p.stop0 || 1)).toFixed(2)}R`}
-                />
-              </PanelCard>
-              <Field label="Stop-Loss">
-                <Input
-                  key={`sl${p.sl}`}
-                  defaultValue={fmtPx(p.sl)}
-                  onBlur={(e) => setLevel("sl", rt(num(e.target.value)))}
-                  inputMode="decimal"
-                  className="h-8 font-mono text-body"
-                />
-              </Field>
-              {ladderEditor(p)}
-              <div className="flex flex-wrap gap-1.5">
-                <Button variant="outline" size="sm" className="flex-1" onClick={toBreakEven}>
-                  Stop auf Break-even
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => widenBox(-1)}
-                  aria-label="Box schmaler"
-                >
-                  Box schmaler
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => widenBox(1)}
-                  aria-label="Box breiter"
-                >
-                  Box breiter
-                </Button>
-              </div>
-              <Button variant="secondary" className="w-full" onClick={closeNow}>
-                Jetzt zum Marktpreis schließen
-              </Button>
-            </div>
+            <OpenPositionPanel
+              p={p}
+              contract={session.contract}
+              openUsd={openUsd}
+              openR={openR}
+              mfe={excRef.current.mfe}
+              mae={excRef.current.mae}
+              onStop={(v) => setLevel("sl", rt(num(v)))}
+              ladder={ladderEditor(p)}
+              onBreakEven={toBreakEven}
+              onWiden={widenBox}
+              onCloseNow={closeNow}
+            />
           )}
         </aside>
       </div>

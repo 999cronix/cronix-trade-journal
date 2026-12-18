@@ -88,3 +88,47 @@ export interface ClosedTradeInput {
   bias: string;
   notes: string;
 }
+
+// Replay trainer: a take-profit, a resting order, an open position and the trade awaiting its review
+/** One take-profit: its price, the share of the size it closes, and once hit, its fill. */
+export type Target = {
+  price: number;
+  pct: number;
+  /** a moved target only counts on bars after the move */
+  since: number;
+  filled?: { price: number; at: number };
+};
+export type Pending = {
+  dir: Direction;
+  type: "limit" | "stop";
+  price: number;
+  sl: number;
+  targets: Target[];
+  contracts: number;
+  placedAt: number;
+  /** Size follows the 1R budget when entry/SL are dragged (false = typed manually). */
+  autoSize: boolean;
+  bias: string;
+  notes: string;
+};
+export type Pos = {
+  dir: Direction;
+  orderType: OrderType;
+  entry: number;
+  sl: number;
+  targets: Target[];
+  contracts: number;
+  entryAt: number;
+  slSince: number;
+  /** Initial stop — R stays measured against it after a move to break-even. */
+  stop0: number;
+  bias: string;
+  notes: string;
+};
+export type LastTrade = {
+  input: ClosedTradeInput;
+  pnl: number;
+  r: number;
+  id: string | null;
+  error: string;
+};
