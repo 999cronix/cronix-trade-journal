@@ -103,7 +103,7 @@ export function SessionCharts({ trades }: { trades: BacktestTrade[] }) {
                 dataKey="x"
                 name="MAE"
                 domain={[0, "auto"]}
-                tickFormatter={(n: number) => `${n.toFixed(1)}R`}
+                tickFormatter={(n: number) => `${+n.toFixed(2)}R`}
                 tick={axisTick(tokens.inkMuted)}
                 tickLine={false}
                 axisLine={{ stroke: tokens.baseline }}
@@ -114,7 +114,7 @@ export function SessionCharts({ trades }: { trades: BacktestTrade[] }) {
                 name="MFE"
                 domain={[0, "auto"]}
                 width={44}
-                tickFormatter={(n: number) => `${n.toFixed(1)}R`}
+                tickFormatter={(n: number) => `${+n.toFixed(2)}R`}
                 tick={axisTick(tokens.inkMuted)}
                 tickLine={false}
                 axisLine={false}
