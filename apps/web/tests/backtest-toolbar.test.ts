@@ -51,6 +51,8 @@ const base = {
   screenshots: true,
   onScreenshots: noop,
   singleKeys: true,
+  panelOpen: true,
+  onTogglePanel: noop,
   onSingleKeys: noop,
   onBlind: noop,
   fibLevels: [0.5],
@@ -100,5 +102,14 @@ describe("BacktestToolbar", () => {
     expect(html()).toContain("SMT");
     expect(html({ symbol: "XAUUSD", contract: "GC" })).not.toContain("SMT-Divergenz");
     expect(html({ busy: true })).toContain("Zurück: Gesperrt");
+  });
+
+  it("has a button that hides and shows the trading panel (BT-49)", () => {
+    const open = html({ panelOpen: true });
+    expect(open).toContain('aria-label="Handels-Panel ausblenden"');
+    expect(open).toContain('aria-pressed="false"');
+    const closed = html({ panelOpen: false });
+    expect(closed).toContain('aria-label="Handels-Panel einblenden"');
+    expect(closed).toContain('aria-pressed="true"');
   });
 });

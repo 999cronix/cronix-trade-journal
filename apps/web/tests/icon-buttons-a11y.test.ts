@@ -53,6 +53,8 @@ const props = {
   screenshots: true,
   onScreenshots: noop,
   singleKeys: true,
+  panelOpen: true,
+  onTogglePanel: noop,
   onSingleKeys: noop,
   onBlind: noop,
   fibLevels: [0.5],

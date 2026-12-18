@@ -361,6 +361,7 @@ export function ReplayTrainer({
   const [screenshots, setScreenshots] = useState(true);
   // B / S / P / Space can be switched off (WCAG 2.1.4); on by default
   const [singleKeys, setSingleKeys] = useState(true);
+  const [panelOpen, setPanelOpen] = useState(true); // BT-49: the trading panel can be hidden
 
   // review of the last closed trade
   const [last, setLast] = useState<LastTrade | null>(null);
@@ -436,6 +437,10 @@ export function ReplayTrainer({
     setSingleKeys(on);
     savePref("trainer:singlekeys", on);
   }
+  function savePanelOpen(on: boolean) {
+    setPanelOpen(on);
+    savePref("trainer:panel", on);
+  }
   function saveBlind(on: boolean) {
     setBlind(on);
     savePref(BLIND_KEY, on);
@@ -483,6 +488,7 @@ export function ReplayTrainer({
       setScreenshots(localStorage.getItem("backtest:screenshots") !== "0");
       setStepOne(localStorage.getItem("backtest:step1m") === "1");
       setSingleKeys(localStorage.getItem("trainer:singlekeys") !== "0");
+      setPanelOpen(localStorage.getItem("trainer:panel") !== "0");
     } catch {
       /* storage optional */
     }
@@ -2415,6 +2421,8 @@ export function ReplayTrainer({
         screenshots={screenshots}
         onScreenshots={tb.onScreenshots}
         singleKeys={singleKeys}
+        panelOpen={panelOpen}
+        onTogglePanel={() => savePanelOpen(!panelOpen)}
         onSingleKeys={tb.onSingleKeys}
         onBlind={tb.onBlind}
         fibLevels={fibLevels}
@@ -2626,7 +2634,10 @@ export function ReplayTrainer({
         {/* trading panel */}
         <aside
           ref={asideRef}
-          className="flex w-[360px] shrink-0 flex-col overflow-y-auto rounded-lg border bg-card"
+          className={cn(
+            "flex w-[360px] shrink-0 flex-col overflow-y-auto rounded-lg border bg-card",
+            !panelOpen && "hidden",
+          )}
         >
           <AccountSettings session={session} locked={busy()} onSettings={onSettings} />
           {ready && (

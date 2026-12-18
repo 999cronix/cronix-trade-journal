@@ -10,6 +10,8 @@ import {
   SkipBack,
   SkipForward,
   ChevronsRight,
+  PanelRightClose,
+  PanelRightOpen,
 } from "lucide-react";
 import { timeframesAbove } from "@/lib/trainer-bars";
 import { tooManyIndicators } from "@/lib/backtest-practice";
@@ -88,6 +90,8 @@ function BacktestToolbarImpl({
   onScreenshots,
   singleKeys,
   onSingleKeys,
+  panelOpen,
+  onTogglePanel,
   onBlind,
   fibLevels,
   onFibLevel,
@@ -142,6 +146,8 @@ function BacktestToolbarImpl({
   onScreenshots: (on: boolean) => void;
   singleKeys: boolean;
   onSingleKeys: (on: boolean) => void;
+  panelOpen: boolean;
+  onTogglePanel: () => void;
   onBlind: (on: boolean) => void;
   fibLevels: number[];
   onFibLevel: (level: number) => void;
@@ -362,6 +368,18 @@ function BacktestToolbarImpl({
           aria-label="Chart-Screenshot speichern"
         >
           <Camera className="size-3.5" />
+        </ToolbarButton>
+        <ToolbarButton
+          active={!panelOpen}
+          onClick={onTogglePanel}
+          title={panelOpen ? "Handels-Panel ausblenden" : "Handels-Panel einblenden"}
+          aria-label={panelOpen ? "Handels-Panel ausblenden" : "Handels-Panel einblenden"}
+        >
+          {panelOpen ? (
+            <PanelRightClose className="size-3.5" />
+          ) : (
+            <PanelRightOpen className="size-3.5" />
+          )}
         </ToolbarButton>
         <ShortcutsMenu />
         <SettingsMenu
