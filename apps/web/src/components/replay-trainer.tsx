@@ -16,6 +16,7 @@ import {
   ChevronsRight,
   Columns2,
   Crosshair,
+  History,
   Pause,
   Play,
   Settings2,
@@ -56,6 +57,8 @@ import {
   undoApplies,
 } from "@/lib/backtest-practice";
 import { snapAngle } from "@/lib/backtest-snap";
+import { pushStatus, type StatusEntry } from "@/lib/backtest-status-log";
+import { useConfirm } from "@/components/ui/use-confirm";
 import { cn, fmtMoney } from "@/lib/utils";
 import { postJson, useApi } from "@/lib/use-api";
 import { Button } from "@/components/ui/button";
@@ -292,7 +295,15 @@ export function ReplayTrainer({
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [ready, setReady] = useState(false);
-  const [status, setStatus] = useState("Lädt…");
+  const [status, setStatusText] = useState("Lädt…");
+  // the last messages stay checkable after the next one replaces the line (BT-09)
+  const [statusLog, setStatusLog] = useState<StatusEntry[]>([]);
+  const [logOpen, setLogOpen] = useState(false);
+  const setStatus = (text: string) => {
+    setStatusText(text);
+    setStatusLog((log) => pushStatus(log, text, Date.now()));
+  };
+  const { ask, dialog: confirmDialog } = useConfirm();
   const [lvlGroups, setLvlGroups] = useState<LevelGroups>(NO_LEVELS);
   const lvlRef = useRef<LevelGroups>(NO_LEVELS);
   lvlRef.current = lvlGroups;
@@ -690,8 +701,13 @@ export function ReplayTrainer({
     }
     applyShown(shownRef.current + count * perStep());
   }
+  const LOCK_REASON = "Gesperrt, solange eine Position oder Order offen ist";
   function stepBack() {
-    if (!chartRef.current || busy()) return;
+    if (!chartRef.current) return;
+    if (busy()) {
+      setStatus(`Rückwärts ${LOCK_REASON.toLowerCase()}`);
+      return;
+    }
     stopPlay();
     applyShown(shownRef.current - perStep());
   }
@@ -727,12 +743,27 @@ export function ReplayTrainer({
     chart2Ref.current?.setPeriod(TF_PERIOD[next]!);
   }
 
-  function jumpTo(anchor: number) {
-    if (busy()) return;
-    // a new day starts with a clean chart — drawings are removed, not kept in storage
-    if (new Date(anchor).toDateString() !== new Date(cursorRef.current).toDateString())
+  async function jumpTo(anchor: number) {
+    if (busy()) {
+      setStatus(`Springen ${LOCK_REASON.toLowerCase()}`);
+      return;
+    }
+    // a new day starts with a clean chart; drawings of the old day are only removed after asking
+    if (new Date(anchor).toDateString() !== new Date(cursorRef.current).toDateString()) {
+      if (
+        histRef.current.current !== "[]" &&
+        !(await ask({
+          title: "Zeichnungen dieses Tages löschen?",
+          description:
+            "Der Sprung wechselt den Tag. Die Zeichnungen des alten Tages gehen verloren.",
+          confirm: "Springen und löschen",
+          cancel: "Abbrechen",
+        }))
+      )
+        return;
+      if (busy()) return; // an order was placed while the question was open
       clearDrawings();
-    else wipeOverlays();
+    } else wipeOverlays();
     void load(anchor);
   }
   const jumpRef = useRef(jumpTo);
@@ -1836,6 +1867,7 @@ export function ReplayTrainer({
         };
         orderRef.current = null;
         setStatus(`${orderLabel(o.dir, o.type)} ausgeführt @ ${fmtPx(px)}`);
+        stopPlay(); // a fill stops the replay like a stop or target does (BT-08)
         drawBox();
         break;
       }
@@ -1984,10 +2016,14 @@ export function ReplayTrainer({
       form.set("type", "backtest-trade");
       form.set("id", id);
       form.set("file", new File([blob], `backtest-${id}.jpg`, { type: "image/jpeg" }));
-      await fetch("/api/attachments", { method: "POST", body: form });
+      const response = await fetch("/api/attachments", { method: "POST", body: form });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       onReviewed();
     } catch {
-      /* the trade is saved; the screenshot is optional */
+      // the trade is saved, only the optional picture is missing: say so (BT-16)
+      setStatus(
+        "Exit-Screenshot nicht gespeichert (Upload fehlgeschlagen); der Trade ist gesichert.",
+      );
     }
   }
   function cancelOrder() {
@@ -2236,6 +2272,7 @@ export function ReplayTrainer({
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
+      {confirmDialog}
       <PracticeBanner scenario={session.scenario} notes={session.notes} hint={fibHint} />
       {tradeUndo && undoApplies(tradeUndo.at, cursorRef.current, busy()) && (
         <UndoBanner
@@ -2309,7 +2346,7 @@ export function ReplayTrainer({
           />
         </div>
         <div className="ml-auto flex items-center gap-2">
-          <div className="flex min-w-0 flex-col items-end leading-tight" aria-live="polite">
+          <div className="relative flex min-w-0 flex-col items-end leading-tight">
             <span className="font-mono text-meta tabular-nums text-foreground">
               {head
                 ? blind
@@ -2324,24 +2361,63 @@ export function ReplayTrainer({
                     })
                 : ""}
             </span>
-            <span
-              className="max-w-52 truncate text-meta text-muted-foreground"
-              title={status || undefined}
-            >
-              {status ||
-                (ready && total > 1
-                  ? `${Math.floor((total - shownRef.current) / perStep())} Kerzen voraus`
-                  : "")}
+            <span className="flex items-center gap-1">
+              <span
+                className="max-w-52 truncate text-meta text-muted-foreground"
+                title={status || undefined}
+              >
+                {status ||
+                  (busy()
+                    ? `← ${LOCK_REASON.toLowerCase()}`
+                    : ready && total > 1
+                      ? `${Math.floor((total - shownRef.current) / perStep())} Kerzen voraus`
+                      : "")}
+              </span>
+              <button
+                type="button"
+                aria-label="Meldungsverlauf"
+                aria-expanded={logOpen}
+                title="Letzte Meldungen"
+                onClick={() => setLogOpen((v) => !v)}
+                className="rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                <History className="size-3" />
+              </button>
             </span>
+            {/* announced to screen readers; the time and the candle counter are not */}
+            <span className="sr-only" role="status" aria-live="polite">
+              {status}
+            </span>
+            {logOpen && (
+              <ul
+                aria-label="Meldungsverlauf"
+                className="absolute right-0 top-full z-30 mt-1 w-72 space-y-1 rounded-lg border bg-popover p-2 text-meta shadow-md"
+              >
+                {statusLog.length === 0 && (
+                  <li className="text-muted-foreground">Noch keine Meldungen.</li>
+                )}
+                {statusLog.map((entry) => (
+                  <li key={`${entry.at}-${entry.text}`} className="flex gap-2">
+                    <span className="shrink-0 font-mono tabular-nums text-muted-foreground">
+                      {new Date(entry.at).toLocaleTimeString("de-DE")}
+                    </span>
+                    <span className="min-w-0 break-words">{entry.text}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
           <div className="flex items-center gap-1 rounded-lg bg-muted/50 p-0.5">
-            <ToolbarButton
-              onClick={stepBack}
-              disabled={!ready || busy()}
-              title="Eine Kerze zurück (←)"
-            >
-              <SkipBack className="size-3.5" />
-            </ToolbarButton>
+            {/* the wrapper carries the title: a disabled button swallows the hover (BT-10) */}
+            <span title={busy() ? `Zurück: ${LOCK_REASON}` : "Eine Kerze zurück (←)"}>
+              <ToolbarButton
+                onClick={stepBack}
+                disabled={!ready || busy()}
+                aria-label="Eine Kerze zurück"
+              >
+                <SkipBack className="size-3.5" />
+              </ToolbarButton>
+            </span>
             <button
               type="button"
               onClick={togglePlay}

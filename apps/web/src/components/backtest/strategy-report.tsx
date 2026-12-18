@@ -530,7 +530,7 @@ function TradeList({
                 {open === t.id && (
                   <TableRow className="hover:bg-transparent">
                     <TableCell colSpan={12}>
-                      <TradeDetail trade={t} />
+                      <TradeDetail trade={t} onChanged={onChanged} />
                     </TableCell>
                   </TableRow>
                 )}
@@ -544,7 +544,8 @@ function TradeList({
   );
 }
 
-function TradeDetail({ trade }: { trade: BacktestTrade }) {
+function TradeDetail({ trade, onChanged }: { trade: BacktestTrade; onChanged: () => void }) {
+  const [shareError, setShareError] = useState("");
   const { data } = useApi<{ attachments: { id: string; name: string }[] }>(
     `/api/attachments?type=backtest-trade&id=${trade.id}`,
   );
@@ -586,6 +587,36 @@ function TradeDetail({ trade }: { trade: BacktestTrade }) {
           <dt className="w-20 shrink-0 text-muted-foreground">Kosten</dt>
           <dd className="font-mono">{fmtMoney(-trade.commission)}</dd>
         </div>
+        {trade.playbookId && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={async () => {
+                setShareError("");
+                try {
+                  await postJson(
+                    `/api/backtest/trades/${trade.id}`,
+                    { isReference: !trade.isReference },
+                    "PATCH",
+                  );
+                  onChanged();
+                } catch (e) {
+                  setShareError(e instanceof Error ? e.message : String(e));
+                }
+              }}
+            >
+              {trade.isReference
+                ? "Referenz im Playbook entfernen"
+                : "Als Playbook-Referenz teilen"}
+            </Button>
+            {shareError && (
+              <span role="alert" className="text-danger-text">
+                {shareError}
+              </span>
+            )}
+          </div>
+        )}
         {notes
           .filter(([, v]) => v)
           .map(([k, v]) => (

@@ -14,11 +14,12 @@ const findTrade = (id: string) => {
 
 /**
  * PATCH /api/backtest/trades/:id -> edit the review: setup, bias, notes, mistakes, learnings,
- * thoughts, state of mind and whether the plan was followed.
+ * thoughts, state of mind and whether the plan was followed. `isReference` shares the trade as an
+ * example on its playbook; the trade itself never leaves the backtest tables.
  */
 export const PATCH = handler(async (request: Request, { params }: Context) => {
   const { id } = await params;
-  findTrade(id);
+  const current = findTrade(id);
   const b = await readJsonBody<LooseBody>(request);
   const set: Partial<typeof backtestTrades.$inferInsert> = {};
   if (b.playbookId !== undefined) {
@@ -41,6 +42,16 @@ export const PATCH = handler(async (request: Request, { params }: Context) => {
     );
     set.followedPlan = b.followedPlan;
   }
+  if (b.isReference !== undefined)
+    requireValue(typeof b.isReference === "boolean", "Invalid isReference.");
+  // a reference hangs off a playbook; without one the flag cannot stay set
+  const playbookId = b.playbookId !== undefined ? b.playbookId : current.playbookId;
+  requireValue(
+    !(b.isReference === true && !playbookId),
+    "Pick a playbook before sharing the trade as a reference.",
+  );
+  if (b.isReference !== undefined) set.isReference = b.isReference === true;
+  if (!playbookId) set.isReference = false;
   if (Object.keys(set).length)
     db.update(backtestTrades).set(set).where(eq(backtestTrades.id, id)).run();
   return ok({ saved: true });

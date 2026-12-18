@@ -410,6 +410,8 @@ export const backtestTrades = sqliteTable("backtest_trades", {
   exitsJson: text("exits_json"),
   emotion: text("emotion"),
   followedPlan: integer("followed_plan", { mode: "boolean" }),
+  /** Practice trade shown as a reference example on its playbook (the trade stays here). */
+  isReference: integer("is_reference", { mode: "boolean" }).notNull().default(false),
   createdAt: text("created_at").notNull(),
 });
 

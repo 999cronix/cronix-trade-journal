@@ -62,6 +62,8 @@ export interface BacktestTrade {
   exitsJson?: string | null;
   emotion?: string | null;
   followedPlan?: boolean | null;
+  /** shown as an example on its playbook */
+  isReference?: boolean;
   createdAt: string;
 }
 
