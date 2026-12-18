@@ -66,6 +66,7 @@ import {
 } from "@/lib/backtest-practice";
 import { snapAngle } from "@/lib/backtest-snap";
 import { pushStatus, type StatusEntry } from "@/lib/backtest-status-log";
+import { useReplayPlayback } from "@/hooks/use-replay-playback";
 import { useConfirm } from "@/components/ui/use-confirm";
 import { cn, fmtMoney } from "@/lib/utils";
 import { postJson, useApi } from "@/lib/use-api";
@@ -301,7 +302,6 @@ export function ReplayTrainer({
   const cursorRef = useRef(0); // timestamp of the last revealed raw bar (replay head)
   const tfRef = useRef(session.timeframe in TF_MS ? session.timeframe : "5m");
   const selRef = useRef<string | null>(null);
-  const playRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const loadingRef = useRef(false);
 
   // SMT compare chart: the other index, same replay head, view only
@@ -330,7 +330,6 @@ export function ReplayTrainer({
   const mtfRef = useRef<string | null>(null);
   mtfRef.current = mtf;
   const second = smt ? "smt" : mtf ? "mtf" : null;
-  const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [ready, setReady] = useState(false);
   const [status, setStatusText] = useState("Lädt…");
@@ -752,19 +751,13 @@ export function ReplayTrainer({
     stopPlay();
     applyShown(shownRef.current - perStep());
   }
-  function stopPlay() {
-    if (playRef.current) clearInterval(playRef.current);
-    playRef.current = null;
-    setPlaying(false);
-  }
-  function startPlay(s = speed) {
-    if (playRef.current) clearInterval(playRef.current);
-    playRef.current = setInterval(() => stepRef.current(1), Math.round(700 / s));
-    setPlaying(true);
-  }
-  const togglePlay = () => (playRef.current ? stopPlay() : startPlay());
-  const stepRef = useRef(step);
-  stepRef.current = step;
+  const {
+    playing,
+    isRunning,
+    start: startPlay,
+    stop: stopPlay,
+    toggle: togglePlay,
+  } = useReplayPlayback(() => step(1), speed);
 
   function pickTf(next: string) {
     setTf(next);
@@ -893,7 +886,6 @@ export function ReplayTrainer({
     const el = boxRef.current;
     return () => {
       disposed = true;
-      if (playRef.current) clearInterval(playRef.current);
       if (el) kcRef.current?.dispose(el);
     };
     // mount once per session (the workspace keys this component by session id)
@@ -2541,7 +2533,7 @@ export function ReplayTrainer({
                 active={speed === s}
                 onClick={() => {
                   setSpeed(s);
-                  if (playRef.current) startPlay(s);
+                  if (isRunning()) startPlay(s);
                 }}
                 title={`Replay-Geschwindigkeit ${s}×`}
               >
