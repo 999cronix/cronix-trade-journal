@@ -48,7 +48,10 @@ export const CHART = {
   ink: "#9698a0",
 } as const;
 
-function chartStyle() {
+/** Smallest text the app allows; klinecharts' own default is 12 too, pinned against a change. */
+export const AXIS_TEXT_SIZE = 12;
+
+export function chartStyle() {
   const { up, down, border, wick, grid, axis, ink } = CHART;
   return {
     grid: { horizontal: { color: grid }, vertical: { color: grid } },
@@ -75,8 +78,8 @@ function chartStyle() {
         },
       },
     },
-    xAxis: { axisLine: { color: axis }, tickText: { color: ink } },
-    yAxis: { axisLine: { color: axis }, tickText: { color: ink } },
+    xAxis: { axisLine: { color: axis }, tickText: { color: ink, size: AXIS_TEXT_SIZE } },
+    yAxis: { axisLine: { color: axis }, tickText: { color: ink, size: AXIS_TEXT_SIZE } },
     separator: { color: axis },
   };
 }
