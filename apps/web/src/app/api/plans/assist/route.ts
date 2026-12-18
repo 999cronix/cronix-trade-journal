@@ -22,6 +22,9 @@ import { getRulebook, rulebookStatus } from "@/server/rulebook";
 import { getDefaultAccountId, getTimeZone } from "@/server/settings";
 import { storedWeeks } from "@/server/news-weeks";
 
+const ASSIST_MIN_INTERVAL_MS = 2000;
+let lastAssistAt = 0;
+
 /** The trader's own context for the rules: rulebook, day state, events today, account equity. */
 function buildContext(): AssistContext {
   const timeZone = getTimeZone();
@@ -51,6 +54,11 @@ function buildContext(): AssistContext {
  * reads the text. Nothing is saved, finished or executed here; the text is not stored or logged.
  */
 export const POST = handler(async (request: Request) => {
+  // Mini rate limit: one request per 2 s (each one can start up to two AI runs).
+  const now = Date.now();
+  if (process.env.NODE_ENV !== "test" && now - lastAssistAt < ASSIST_MIN_INTERVAL_MS)
+    return bad("Please wait a moment before asking again.", 429);
+  lastAssistAt = now;
   const body = await readJsonBody(request);
   requireValue(
     Object.keys(body).every((key) => key === "text"),
