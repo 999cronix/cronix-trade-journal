@@ -25,7 +25,14 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { aggregate, type Bar, TF_MS, TF_PERIOD } from "@/lib/trainer-bars";
+import {
+  aggregate,
+  aggregateUpTo,
+  type Bar,
+  TF_MS,
+  TF_PERIOD,
+  timeframesAbove,
+} from "@/lib/trainer-bars";
 import { computeLevels, NO_LEVELS, type LevelGroups } from "@/lib/trainer-levels";
 import { EMOTIONS } from "@/lib/trade-plan";
 import {
@@ -192,6 +199,26 @@ const num = (s: string) => {
 };
 const fmtPx = (v: number) => v.toFixed(2);
 
+/** Blind mode on a chart: no dates on the time axis, the crosshair or the candle tooltip. */
+function blindStyle(chart: ReturnType<typeof import("klinecharts").init> | null, blind: boolean) {
+  const legend = ["open", "high", "low", "close", "volume"].map((k) => ({
+    title: k,
+    value: `{${k}}`,
+  }));
+  chart?.setStyles({
+    xAxis: { tickText: { show: !blind } },
+    crosshair: { vertical: { text: { show: !blind } } },
+    // the candle tooltip's first line is the date: blind mode drops it, normal mode restores it
+    candle: {
+      tooltip: {
+        legend: {
+          template: blind ? legend : [{ title: "time", value: "{time}" }, ...legend],
+        },
+      },
+    },
+  });
+}
+
 /** first index in the (time-sorted) raw bars with timestamp > ts */
 function firstAfter(bars: Bar[], ts: number) {
   let lo = 0,
@@ -292,6 +319,11 @@ export function ReplayTrainer({
 
   const [tf, setTf] = useState(tfRef.current);
   const [smt, setSmt] = useState(false);
+  // Multi-TF: the SAME symbol on a larger timeframe in the second chart (excludes SMT)
+  const [mtf, setMtf] = useState<string | null>(null);
+  const mtfRef = useRef<string | null>(null);
+  mtfRef.current = mtf;
+  const second = smt ? "smt" : mtf ? "mtf" : null;
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [ready, setReady] = useState(false);
@@ -476,22 +508,8 @@ export function ReplayTrainer({
 
   // blind mode: no dates on the time axis or the crosshair
   useEffect(() => {
-    const legend = ["open", "high", "low", "close", "volume"].map((k) => ({
-      title: k,
-      value: `{${k}}`,
-    }));
-    chartRef.current?.setStyles({
-      xAxis: { tickText: { show: !blind } },
-      crosshair: { vertical: { text: { show: !blind } } },
-      // the candle tooltip's first line is the date: blind mode drops it, normal mode restores it
-      candle: {
-        tooltip: {
-          legend: {
-            template: blind ? legend : [{ title: "time", value: "{time}" }, ...legend],
-          },
-        },
-      },
-    });
+    blindStyle(chartRef.current, blind);
+    blindStyle(chart2Ref.current, blind);
   }, [blind, ready]);
   useEffect(() => {
     onBlindChange?.(blind);
@@ -554,12 +572,14 @@ export function ReplayTrainer({
   function sync2() {
     const chart = chart2Ref.current;
     if (!chart) return;
-    const raw = raw2Ref.current;
-    tf2BarsRef.current = aggregate(
-      raw.slice(0, firstAfter(raw, cursorRef.current)),
-      tfRef.current,
-      BASE_MS,
-    );
+    // Multi-TF reuses the main chart's raw bars; the cut at the cursor (BT-89) is in aggregateUpTo
+    tf2BarsRef.current = mtfRef.current
+      ? aggregateUpTo(rawRef.current, cursorRef.current, mtfRef.current, BASE_MS)
+      : aggregate(
+          raw2Ref.current.slice(0, firstAfter(raw2Ref.current, cursorRef.current)),
+          tfRef.current,
+          BASE_MS,
+        );
     chart.resetData();
   }
 
@@ -653,7 +673,7 @@ export function ReplayTrainer({
         drawBox();
         bump();
       }, 0);
-      if (smt) load2();
+      if (second) load2();
       setReady(true);
       const h = new Date(cursorRef.current);
       setJumpDate(
@@ -671,6 +691,13 @@ export function ReplayTrainer({
   function load2() {
     const chart = chart2Ref.current;
     if (!chart) return;
+    if (mtfRef.current) {
+      chart.setSymbol({ ticker: symbol, pricePrecision: 2, volumePrecision: 0 });
+      chart.setPeriod(TF_PERIOD[mtfRef.current]!);
+      sync2();
+      chart.setBarSpace(BAR_SPACE);
+      return;
+    }
     const other = otherIndex(symbol);
     const to = cursorRef.current + FORWARD_DAYS * DAY;
     fetch(`/api/replay?symbol=${other}&to=${to}&days=${CTX_DAYS + FORWARD_DAYS}`)
@@ -740,7 +767,17 @@ export function ReplayTrainer({
       }, 0);
       latest.current.onCursor(cursorRef.current, next);
     }
-    chart2Ref.current?.setPeriod(TF_PERIOD[next]!);
+    if (mtfRef.current && !timeframesAbove(next).includes(mtfRef.current)) setMtf(null);
+    else if (!mtfRef.current) chart2Ref.current?.setPeriod(TF_PERIOD[next]!);
+  }
+
+  function toggleMtf() {
+    if (mtf) return setMtf(null);
+    const above = timeframesAbove(tfRef.current);
+    const first = above.includes("1h") ? "1h" : above[0];
+    if (!first) return;
+    setSmt(false);
+    setMtf(first);
   }
 
   async function jumpTo(anchor: number) {
@@ -859,14 +896,15 @@ export function ReplayTrainer({
     return () => observer.disconnect();
   }, []);
 
-  // SMT compare chart lifecycle
+  // second chart lifecycle (SMT compare or Multi-TF)
   useEffect(() => {
-    if (!smt || !kcRef.current || !box2Ref.current) return;
+    if (!second || !kcRef.current || !box2Ref.current) return;
     const kc = kcRef.current;
     const chart = kc.init(box2Ref.current);
     chart2Ref.current = chart;
     if (chart) {
       applyChartTheme(chart);
+      blindStyle(chart, blind);
       chart.setDataLoader({
         getBars: ({ callback }) => callback(tf2BarsRef.current, false),
         subscribeBar: () => {},
@@ -880,7 +918,13 @@ export function ReplayTrainer({
       chart2Ref.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [smt]);
+  }, [second]);
+
+  // another Multi-TF timeframe picked while the second chart stays open
+  useEffect(() => {
+    if (mtf && ready && chart2Ref.current) load2();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mtf]);
 
   // capital, leverage or risk % changed: a resting order sized from risk follows it
   useEffect(() => {
@@ -2308,12 +2352,32 @@ export function ReplayTrainer({
           {hasSmt(symbol) && (
             <ToolbarButton
               active={smt}
-              onClick={() => setSmt((v) => !v)}
+              onClick={() => {
+                setMtf(null);
+                setSmt((v) => !v);
+              }}
               disabled={!ready}
               title={`SMT-Divergenz: zweiter Chart mit ${labelOf(otherIndex(symbol))}`}
             >
               <Columns2 className="size-3.5" /> SMT
             </ToolbarButton>
+          )}
+          <ToolbarButton
+            active={!!mtf}
+            onClick={toggleMtf}
+            disabled={!ready || timeframesAbove(tf).length === 0}
+            title="Multi-TF: zweiter Chart mit größerem Zeitrahmen, zeitsynchron zum Replay (schließt SMT aus)"
+          >
+            <Columns2 className="size-3.5" /> Multi-TF
+          </ToolbarButton>
+          {mtf && (
+            <Segmented>
+              {timeframesAbove(tf).map((t) => (
+                <ToolbarButton key={t} active={mtf === t} onClick={() => setMtf(t)}>
+                  {t}
+                </ToolbarButton>
+              ))}
+            </Segmented>
           )}
           <LayersMenu
             disabled={!ready}
@@ -2650,14 +2714,14 @@ export function ReplayTrainer({
                 </span>
               )}
             </div>
-            {smt && (
+            {second && (
               <div className="relative flex min-w-0 flex-1 flex-col">
                 <div
                   ref={box2Ref}
                   className="min-h-0 flex-1 overflow-hidden rounded-lg border bg-[#121724]"
                 />
                 <span className="pointer-events-none absolute right-3 top-2 text-meta text-muted-foreground">
-                  {labelOf(otherIndex(symbol))} · Vergleich
+                  {mtf ? `Multi-TF · ${mtf}` : `${labelOf(otherIndex(symbol))} · Vergleich`}
                 </span>
               </div>
             )}

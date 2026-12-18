@@ -67,3 +67,32 @@ export function aggregate(bars: Bar[], tf: string, baseMs = TF_MS["5m"]!): Bar[]
   if (cur) out.push(cur);
   return out;
 }
+
+/**
+ * Multi-timeframe second chart (BT-80/BT-89): the raw bars up to and including the replay
+ * cursor, rolled up to `tf`. The running higher-timeframe candle is therefore only partially
+ * built — nothing after the cursor can leak into its high, low or close.
+ */
+export function aggregateUpTo(
+  bars: Bar[],
+  cursor: number,
+  tf: string,
+  baseMs = TF_MS["5m"]!,
+): Bar[] {
+  let lo = 0;
+  let hi = bars.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (bars[mid]!.timestamp <= cursor) lo = mid + 1;
+    else hi = mid;
+  }
+  return aggregate(bars.slice(0, lo), tf, baseMs);
+}
+
+const MTF_CHOICES = ["5m", "15m", "30m", "1h", "4h", "1d"];
+
+/** Second-chart timeframes that make sense next to a main chart on `tf`: strictly larger ones. */
+export function timeframesAbove(tf: string): string[] {
+  const main = TF_MS[tf] ?? 0;
+  return MTF_CHOICES.filter((t) => TF_MS[t]! > main);
+}
