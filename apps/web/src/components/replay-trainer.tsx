@@ -1,4 +1,5 @@
 "use client";
+import { dataUrlToBlob } from "@/lib/data-url";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Settings2, Trash2 } from "lucide-react";
 import {
@@ -1978,7 +1979,8 @@ export function ReplayTrainer({
   }
   async function uploadShot(id: string, dataUrl: string) {
     try {
-      const blob = await (await fetch(dataUrl)).blob();
+      const blob = dataUrlToBlob(dataUrl);
+      if (!blob) throw new Error("Invalid screenshot data");
       const form = new FormData();
       form.set("type", "backtest-trade");
       form.set("id", id);
