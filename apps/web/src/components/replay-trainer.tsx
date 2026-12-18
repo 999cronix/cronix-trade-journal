@@ -43,6 +43,7 @@ import {
   type ExitReason,
   type OrderType,
 } from "@/lib/backtest";
+import { applySlippage } from "@/lib/backtest-engine";
 import { affordability } from "@/lib/backtest-sizing";
 import { isRepeatedToggle, isTypingTarget, shortcutAction } from "@/lib/backtest-keys";
 import {
@@ -207,6 +208,21 @@ function candleTime(data: unknown): number | null {
   return typeof ts === "number" ? ts : null;
 }
 
+/** What the account panel can change in a session (PATCH /api/backtest/sessions/:id). */
+export type SessionSettingsChange = Partial<
+  Pick<
+    BacktestSession,
+    | "contract"
+    | "startBalance"
+    | "leverage"
+    | "riskPct"
+    | "fillModel"
+    | "feeBps"
+    | "makerFeeBps"
+    | "slippageTicks"
+  >
+>;
+
 export function ReplayTrainer({
   session,
   balance,
@@ -226,13 +242,22 @@ export function ReplayTrainer({
   /** Tells the page header to hide the session name while blind mode is on. */
   onBlindChange?: (blind: boolean) => void;
   /** Saves contract / capital / leverage / risk changes made in the panel. */
-  onSettings: (
-    change: Partial<Pick<BacktestSession, "contract" | "startBalance" | "leverage" | "riskPct">>,
-  ) => void;
+  onSettings: (change: SessionSettingsChange) => void;
 }) {
   const symbol = session.symbol;
   const spec = CONTRACTS[session.contract];
   const rt = (price: number) => roundTick(price, spec.tick);
+  /** Realistic fill model: taker fills (market/stop entry, stop and manual exits) slip. */
+  const slip = (price: number, buying: boolean) =>
+    session.fillModel === "realistic" && (session.slippageTicks ?? 0) > 0
+      ? applySlippage(price, buying, {
+          tick: spec.tick,
+          pointValue: spec.pointValue,
+          takerFeeBps: 0,
+          makerFeeBps: 0,
+          slippageTicks: session.slippageTicks ?? 0,
+        })
+      : price;
   const boxRef = useRef<HTMLDivElement>(null);
   const kcRef = useRef<typeof import("klinecharts") | null>(null);
   const chartRef = useRef<ReturnType<typeof import("klinecharts").init> | null>(null);
@@ -1604,7 +1629,7 @@ export function ReplayTrainer({
       posRef.current = {
         dir,
         orderType: "market",
-        entry: price,
+        entry: slip(price, dir === "LONG"),
         sl,
         targets: targets.map((t) => ({ ...t, since: cursorRef.current })),
         contracts: qty,
@@ -1799,7 +1824,7 @@ export function ReplayTrainer({
         posRef.current = {
           dir: o.dir,
           orderType: o.type,
-          entry: px,
+          entry: o.type === "limit" ? px : slip(px, o.dir === "LONG"),
           sl: o.sl,
           targets: o.targets.map((t) => ({ ...t, since: at })),
           contracts: o.contracts,
@@ -1854,6 +1879,8 @@ export function ReplayTrainer({
     if (!p || closingRef.current) return;
     closingRef.current = true;
     stopPlay();
+    // stop and manual exits are taker fills; a take-profit is a resting limit
+    if (reason !== "target") price = slip(price, p.dir === "SHORT");
     // the review panel comes first; the picture (needs the bracket still on the chart) is taken
     // right after the first paint, because encoding it blocks the page for a few hundred ms
     posRef.current = null;
@@ -3305,10 +3332,14 @@ function AccountSettings({
 }: {
   session: BacktestSession;
   locked: boolean;
-  onSettings: (
-    change: Partial<Pick<BacktestSession, "contract" | "startBalance" | "leverage" | "riskPct">>,
-  ) => void;
+  onSettings: (change: SessionSettingsChange) => void;
 }) {
+  const realistic = session.fillModel === "realistic";
+  const fillFields = [
+    ["feeBps", "Taker bps", session.feeBps ?? 4.5],
+    ["makerFeeBps", "Maker bps", session.makerFeeBps ?? 1.5],
+    ["slippageTicks", "Slippage Ticks", session.slippageTicks ?? 0],
+  ] as const;
   const fields = [
     ["startBalance", "Kapital $", session.startBalance],
     ["leverage", "Hebel ×", session.leverage],
@@ -3348,6 +3379,49 @@ function AccountSettings({
           </Field>
         ))}
       </div>
+      <Segmented className="w-full">
+        {(["classic", "realistic"] as const).map((model) => (
+          <ToolbarButton
+            key={model}
+            className="flex-1"
+            active={(session.fillModel ?? "classic") === model}
+            disabled={locked}
+            title={
+              model === "classic"
+                ? "Round-Turn-Gebühr plus Spread je Kontrakt"
+                : "Maker-/Taker-Gebühren in bps und Slippage in Ticks"
+            }
+            onClick={() =>
+              !locked &&
+              (session.fillModel ?? "classic") !== model &&
+              onSettings({ fillModel: model })
+            }
+          >
+            {model === "classic" ? "Kosten klassisch" : "Kosten realistisch"}
+          </ToolbarButton>
+        ))}
+      </Segmented>
+      {realistic && (
+        <div className="grid grid-cols-3 gap-1.5">
+          {fillFields.map(([key, label, value]) => (
+            <Field key={key} label={label}>
+              <Input
+                key={`${key}${value}`}
+                defaultValue={String(value)}
+                inputMode="decimal"
+                disabled={locked}
+                className="h-8 px-2 font-mono text-body"
+                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                onBlur={(e) => {
+                  const v = num(e.target.value);
+                  if (v >= 0 && v !== value) onSettings({ [key]: v });
+                  else e.target.value = String(value);
+                }}
+              />
+            </Field>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

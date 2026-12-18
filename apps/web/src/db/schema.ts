@@ -363,6 +363,13 @@ export const backtestSessions = sqliteTable("backtest_sessions", {
   challengeJson: text("challenge_json"),
   /** Practice scenario id (lib/backtest-practice SCENARIOS); "" = free practice. */
   scenario: text("scenario").notNull().default(""),
+  /** "classic" = round-turn commission + spread; "realistic" = lib/backtest-engine bps fees + slippage. */
+  fillModel: text("fill_model").notNull().default("classic"),
+  /** Taker fee in basis points of the notional (realistic model). */
+  feeBps: real("fee_bps").notNull().default(4.5),
+  makerFeeBps: real("maker_fee_bps").notNull().default(1.5),
+  /** Adverse ticks on market, stop and manual fills (realistic model). */
+  slippageTicks: real("slippage_ticks").notNull().default(0),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 });
@@ -385,6 +392,8 @@ export const backtestTrades = sqliteTable("backtest_trades", {
   exitReason: text("exit_reason").notNull(),
   /** Net of commission. */
   pnl: real("pnl").notNull(),
+  /** Before commission and fees; null for trades saved before the engine columns. */
+  grossPnl: real("gross_pnl"),
   commission: real("commission").notNull(),
   r: real("r").notNull(),
   mfeR: real("mfe_r").notNull(),

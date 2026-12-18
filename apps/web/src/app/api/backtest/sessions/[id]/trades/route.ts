@@ -5,6 +5,7 @@ import { readJsonBody, type LooseBody } from "@/server/validation";
 import { newId, nowIso } from "@/server/ids";
 import { findSession, finite, text } from "@/server/backtest";
 import { CONTRACTS, costPerUnit, isContract, isStep, tradePnl } from "@/lib/backtest";
+import { settleTrade, type Liquidity } from "@/lib/backtest-engine";
 import { TF_MS } from "@/lib/trainer-bars";
 
 type Context = { params: Promise<{ id: string }> };
@@ -52,18 +53,45 @@ export const POST = handler(async (request: Request, { params }: Context) => {
   for (const key of ["bias", "notes", "mistakes", "learnings"])
     requireValue(b[key] === undefined || text(b[key], 20_000), `${key} is too long.`);
 
-  const pnl = tradePnl(
-    b.direction,
-    b.entry,
-    b.exit,
-    b.contracts,
-    spec.pointValue,
-    costPerUnit(spec),
-  );
   const risk = Math.abs(b.entry - b.stop);
   const points = b.direction === "LONG" ? b.exit - b.entry : b.entry - b.exit;
   const tradeId = newId();
-  const r = risk ? points / risk : 0;
+  let pnl: { gross: number; commission: number; net: number };
+  let r = risk ? points / risk : 0;
+  if (session.fillModel === "realistic") {
+    // bps fees: a limit entry and take-profits are maker fills, everything else is taker
+    const maker = (reason: string) => reason === "target" || /^tp\d/.test(reason);
+    const liquidity = (reason: string): Liquidity => (maker(reason) ? "maker" : "taker");
+    const settled = settleTrade(
+      {
+        dir: b.direction,
+        entry: b.entry,
+        initialStop: b.stop,
+        contracts: b.contracts,
+        entryLiquidity: b.orderType === "limit" ? "maker" : "taker",
+        exits: (
+          b.exits ?? [{ price: b.exit, qty: b.contracts, at: b.exitAt, reason: b.exitReason }]
+        ).map((x: { price: number; qty: number; at: number; reason: string }) => ({
+          price: x.price,
+          qty: x.qty,
+          at: x.at,
+          reason: x.reason,
+          liquidity: liquidity(x.reason),
+        })),
+      },
+      {
+        tick: spec.tick,
+        pointValue: spec.pointValue,
+        takerFeeBps: session.feeBps,
+        makerFeeBps: session.makerFeeBps,
+        slippageTicks: session.slippageTicks,
+      },
+    );
+    pnl = { gross: settled.grossPnl, commission: settled.fees, net: settled.netPnl };
+    r = settled.r;
+  } else {
+    pnl = tradePnl(b.direction, b.entry, b.exit, b.contracts, spec.pointValue, costPerUnit(spec));
+  }
   db.transaction(() => {
     db.insert(backtestTrades)
       .values({
@@ -81,6 +109,7 @@ export const POST = handler(async (request: Request, { params }: Context) => {
         exitAt: b.exitAt,
         exitReason: b.exitReason,
         pnl: pnl.net,
+        grossPnl: pnl.gross,
         commission: pnl.commission,
         r,
         mfeR: risk ? b.mfePts / risk : 0,

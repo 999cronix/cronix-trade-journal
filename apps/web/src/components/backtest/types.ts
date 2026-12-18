@@ -17,6 +17,11 @@ export interface BacktestSession {
   challengeJson: string | null;
   /** Practice scenario id, "" = free practice */
   scenario: string;
+  /** "classic" = round-turn costs, "realistic" = bps fees + slippage (lib/backtest-engine) */
+  fillModel?: "classic" | "realistic";
+  feeBps?: number;
+  makerFeeBps?: number;
+  slippageTicks?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -41,6 +46,8 @@ export interface BacktestTrade {
   exitAt: number;
   exitReason: ExitReason;
   pnl: number;
+  /** before fees; null for trades saved before the engine columns */
+  grossPnl?: number | null;
   commission: number;
   r: number;
   mfeR: number;

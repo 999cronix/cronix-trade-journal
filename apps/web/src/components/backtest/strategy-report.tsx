@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import type { ReportSide, StrategyReport as Report } from "@/lib/backtest";
+import { computeBacktestMetrics, executionAssumptions } from "@/lib/backtest-engine";
 import { cn, fmtMoney, fmtPercent, fmtR, pnlClass } from "@/lib/utils";
 import { postJson, useApi } from "@/lib/use-api";
 import {
@@ -45,6 +46,11 @@ const fmtTime = (ms: number) =>
     minute: "2-digit",
   });
 const fmtPf = (pf: number | null) => (pf === null ? "∞" : pf.toFixed(2));
+const fmtRatio = (v: number | null) => (v === null ? "–" : v.toFixed(2));
+const fmtHold = (ms: number) => {
+  const min = Math.round(ms / 60_000);
+  return min >= 120 ? `${(min / 60).toFixed(1)} h` : `${min} min`;
+};
 const TABS = ["overview", "performance", "trades", "challenge"] as const;
 
 /** Saves the session's trades as a CSV file (no server round trip). */
@@ -75,6 +81,12 @@ export function StrategyReport({
 }) {
   const a = report.all;
   const expectancy = a.trades ? a.netPnl / a.trades : 0;
+  const metrics = computeBacktestMetrics(trades, session.startBalance);
+  const assumptions = executionAssumptions(session.fillModel ?? "classic", {
+    takerFeeBps: session.feeBps ?? 4.5,
+    makerFeeBps: session.makerFeeBps ?? 1.5,
+    slippageTicks: session.slippageTicks ?? 0,
+  });
   // the open tab lives in the URL (?tab=), so it survives a reload and can be shared
   const router = useRouter();
   const pathname = usePathname();
@@ -206,8 +218,33 @@ export function StrategyReport({
                 {report.maxConsecutiveLosses} Trades
               </TableCell>
             </TableRow>
+            {(
+              [
+                ["Erwartung (R)", fmtR(metrics.expectancyR)],
+                ["Sharpe (pro Trade)", fmtRatio(metrics.sharpe)],
+                ["Sortino (pro Trade)", fmtRatio(metrics.sortino)],
+                ["Max. Drawdown (R)", fmtR(-metrics.maxDrawdownR)],
+                ["Ø Haltedauer", metrics.trades ? fmtHold(metrics.avgHoldMs) : "–"],
+                ["Längste Gewinnserie", `${metrics.maxWinStreak} Trades`],
+              ] as const
+            ).map(([label, value]) => (
+              <TableRow key={label}>
+                <TableCell className="text-muted-foreground">{label}</TableCell>
+                <TableCell className="text-right font-mono tabular-nums" colSpan={3}>
+                  {value}
+                </TableCell>
+              </TableRow>
+            ))}
           </TableBody>
         </Table>
+        <ul
+          aria-label="Ausführungsannahmen (Backtest)"
+          className="mt-2 space-y-0.5 rounded-lg border bg-background/40 px-3 py-2 text-meta text-muted-foreground"
+        >
+          {assumptions.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
       </TabsContent>
 
       <TabsContent value="trades">

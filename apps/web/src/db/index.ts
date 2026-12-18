@@ -23,10 +23,11 @@ export const dataDir = (): string => process.env.JOURNAL_DATA_DIR ?? join(proces
  *  10  trade_plans.add_checks_json (PKG-13)
  *  11  reflection_entries (PKG-15)
  *  12  trade_plans plan grammar columns (PKG-11)
+ *  13  backtest_sessions fill model / fees / slippage, backtest_trades.gross_pnl (PKG-19)
  * A later change adds its column to `COLUMN_MIGRATIONS` (and to the CREATE in bootstrap.ts and to
  * schema.ts), and raises this number.
  */
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 13;
 
 /** Adds a column to an existing table; a table that does not exist yet gets it from its CREATE. */
 export function ensureColumn(
@@ -103,6 +104,11 @@ export const COLUMN_MIGRATIONS = [
   ["asset_outlooks", "back_inside_range", "INTEGER NOT NULL DEFAULT 0"],
   ["backtest_sessions", "challenge_json", "TEXT"],
   ["backtest_sessions", "scenario", "TEXT NOT NULL DEFAULT ''"],
+  ["backtest_sessions", "fill_model", "TEXT NOT NULL DEFAULT 'classic'"],
+  ["backtest_sessions", "fee_bps", "REAL NOT NULL DEFAULT 4.5"],
+  ["backtest_sessions", "maker_fee_bps", "REAL NOT NULL DEFAULT 1.5"],
+  ["backtest_sessions", "slippage_ticks", "REAL NOT NULL DEFAULT 0"],
+  ["backtest_trades", "gross_pnl", "REAL"],
   ["backtest_trades", "thoughts", "TEXT NOT NULL DEFAULT ''"],
   ["backtest_trades", "emotion", "TEXT"],
   ["backtest_trades", "followed_plan", "INTEGER"],

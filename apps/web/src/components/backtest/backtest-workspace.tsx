@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, ClipboardCheck, FlaskConical, Plus, Trash2 } from "lucide-react";
 import { FilterBar } from "@/components/filter-bar";
-import { ReplayTrainer } from "@/components/replay-trainer";
+import { ReplayTrainer, type SessionSettingsChange } from "@/components/replay-trainer";
 import { Button } from "@/components/ui/button";
 import { strategyReport } from "@/lib/backtest";
 import { cn, fmtMoney, fmtPercent, pnlClass } from "@/lib/utils";
@@ -22,9 +22,7 @@ import type {
   ClosedTradeInput,
 } from "./types";
 
-type Settings = Partial<
-  Pick<BacktestSession, "contract" | "startBalance" | "leverage" | "riskPct">
->;
+type Settings = SessionSettingsChange;
 
 /** Backtest page: start screen without ?session, otherwise the replay + strategy report. */
 export function BacktestWorkspace() {

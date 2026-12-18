@@ -2,6 +2,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { attachments, backtestSessions, backtestTrades, db } from "@/db";
 import { requireValue } from "./api";
 import { CONTRACTS, isContract } from "@/lib/backtest";
+import { isFillModel } from "@/lib/backtest-engine";
 
 export const BACKTEST_ATTACHMENT = "backtest-trade";
 
@@ -54,6 +55,20 @@ export function sessionSettings(b: Record<string, unknown>) {
   if (b.riskPct !== undefined) {
     requireValue(finite(b.riskPct) && b.riskPct > 0 && b.riskPct <= 100, "Risk must be 0–100 %.");
     set.riskPct = b.riskPct;
+  }
+  if (b.fillModel !== undefined) {
+    requireValue(isFillModel(b.fillModel), "Fill model must be classic or realistic.");
+    set.fillModel = b.fillModel;
+  }
+  for (const [key, max, label] of [
+    ["feeBps", 1000, "Taker fee"],
+    ["makerFeeBps", 1000, "Maker fee"],
+    ["slippageTicks", 1000, "Slippage"],
+  ] as const) {
+    if (b[key] === undefined) continue;
+    const value = b[key];
+    requireValue(finite(value) && value >= 0 && value <= max, `${label} must be 0–${max}.`);
+    set[key] = value;
   }
   if (b.challenge !== undefined) {
     const c = b.challenge as Record<string, unknown> | null;
