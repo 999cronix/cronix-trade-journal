@@ -3,7 +3,7 @@ import { useConfirm } from "@/components/ui/use-confirm";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { memo, Suspense, useEffect, useMemo, useState } from "react";
 import {
   createSortedRowModel,
   rowSelectionFeature,
@@ -13,6 +13,7 @@ import {
   useTable,
   sortFns,
   type ColumnDef,
+  type Row,
 } from "@tanstack/react-table";
 import { ArrowUpDown, Check, Columns3, Download, Tag, Trash2, Star } from "lucide-react";
 import { dayKeyOf, type TradeMetrics } from "@cronix/journal-core";
@@ -61,6 +62,37 @@ const features = tableFeatures({
 
 const EMPTY_TRADES: TradeRow[] = [];
 
+const PAGE_SIZES = [100, 250, Infinity];
+
+/** Re-renders only when its data, its selection or the columns change. */
+const TradeTableRow = memo(function TradeTableRow({
+  row,
+  FlexRender,
+  query,
+}: {
+  row: Row<typeof features, TradeRow>;
+  FlexRender: ReturnType<typeof useTable<typeof features, TradeRow>>["FlexRender"];
+  query: string;
+  // compared by memo only: the row object keeps its identity when these change
+  selected: boolean;
+  columnKey: string;
+  columns: unknown;
+}) {
+  const router = useRouter();
+  return (
+    <tr
+      className="cursor-pointer border-b transition-colors last:border-0 hover:bg-muted/50"
+      onClick={() => router.push(`/trades/${encodeURIComponent(row.original.key)}?${query}`)}
+    >
+      {row.getVisibleCells().map((cell) => (
+        <td key={cell.id} className="whitespace-nowrap px-2 py-2 align-middle">
+          <FlexRender cell={cell} />
+        </td>
+      ))}
+    </tr>
+  );
+});
+
 export default function TradesPage() {
   return (
     <Suspense fallback={<Loading />}>
@@ -76,12 +108,11 @@ function Trades() {
     metrics: TradeMetrics;
     timeZone: string;
   }>(`/api/trades?view=list&${query}`);
-  const router = useRouter();
   const timeZone = data?.timeZone ?? "UTC";
   const [tagInput, setTagInput] = useState("");
   const [showColumns, setShowColumns] = useState(false);
   const [page, setPage] = useState(0);
-  const pageSize = 50;
+  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]!);
   useEffect(() => setPage(0), [query]);
 
   const columns = useMemo<ColumnDef<typeof features, TradeRow>[]>(
@@ -282,7 +313,12 @@ function Trades() {
   const sortedRows = table.getRowModel().rows;
   const pageCount = Math.max(1, Math.ceil(sortedRows.length / pageSize));
   const currentPage = Math.min(page, pageCount - 1);
-  const visibleRows = sortedRows.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+  const firstRow = pageSize === Infinity ? 0 : currentPage * pageSize;
+  const visibleRows = sortedRows.slice(firstRow, firstRow + pageSize);
+  const columnKey = table
+    .getVisibleLeafColumns()
+    .map((column) => column.id)
+    .join();
   const bulk = async (action: string, extra?: Record<string, unknown>) => {
     await postJson("/api/trades/bulk", { keys: selectedKeys, action, ...extra });
     table.resetRowSelection();
@@ -453,6 +489,16 @@ function Trades() {
                         {headerGroup.headers.map((header) => (
                           <th
                             key={header.id}
+                            scope="col"
+                            aria-sort={
+                              !header.column.getCanSort()
+                                ? undefined
+                                : header.column.getIsSorted() === "asc"
+                                  ? "ascending"
+                                  : header.column.getIsSorted() === "desc"
+                                    ? "descending"
+                                    : "none"
+                            }
                             className="h-9 whitespace-nowrap px-2 text-left text-meta text-muted-foreground"
                           >
                             {header.isPlaceholder ? null : header.column.getCanSort() ? (
@@ -481,19 +527,15 @@ function Trades() {
                   </thead>
                   <tbody>
                     {visibleRows.map((row) => (
-                      <tr
+                      <TradeTableRow
                         key={row.id}
-                        className="cursor-pointer border-b transition-colors last:border-0 hover:bg-muted/50"
-                        onClick={() =>
-                          router.push(`/trades/${encodeURIComponent(row.original.key)}?${query}`)
-                        }
-                      >
-                        {row.getVisibleCells().map((cell) => (
-                          <td key={cell.id} className="whitespace-nowrap px-2 py-2 align-middle">
-                            <table.FlexRender cell={cell} />
-                          </td>
-                        ))}
-                      </tr>
+                        row={row}
+                        FlexRender={table.FlexRender}
+                        query={query}
+                        selected={row.getIsSelected()}
+                        columnKey={columnKey}
+                        columns={columns}
+                      />
                     ))}
                     {table.getRowModel().rows.length === 0 && (
                       <tr>
@@ -512,13 +554,28 @@ function Trades() {
                   </tbody>
                 </table>
               </div>
-              {sortedRows.length > pageSize && (
+              {sortedRows.length > PAGE_SIZES[0]! && (
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-meta text-muted-foreground">
                   <span>
-                    {currentPage * pageSize + 1}–
-                    {Math.min((currentPage + 1) * pageSize, sortedRows.length)} of{" "}
+                    {firstRow + 1}–{Math.min(firstRow + pageSize, sortedRows.length)} of{" "}
                     {fmtNumber(sortedRows.length, 0)} trades
                   </span>
+                  <div role="group" aria-label="Rows per page" className="flex items-center gap-1">
+                    {PAGE_SIZES.map((size) => (
+                      <Button
+                        key={size}
+                        variant={size === pageSize ? "secondary" : "ghost"}
+                        size="sm"
+                        aria-pressed={size === pageSize}
+                        onClick={() => {
+                          setPage(0);
+                          setPageSize(size);
+                        }}
+                      >
+                        {size === Infinity ? "All" : size}
+                      </Button>
+                    ))}
+                  </div>
                   <div className="flex items-center gap-2">
                     <Button
                       variant="outline"
