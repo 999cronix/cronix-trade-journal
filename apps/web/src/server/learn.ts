@@ -11,6 +11,8 @@ import {
   DEFAULT_BLOCK_WEEKDAY,
   TEACH_BACK_MAX,
   dueCards,
+  emptyFocus,
+  emptyForwardJournal,
   newCard,
   rateCard,
   replayCountError,
@@ -19,11 +21,17 @@ import {
   weekSummaries,
   type Answer,
   type CardState,
+  type ForwardJournal,
+  type GoalRange,
+  type LearnFocus,
   type UnitState,
   type UnitStatus,
 } from "@/lib/learn";
 
 const BLOCK_WEEKDAY_KEY = "learn.blockWeekday";
+// Private: read only by the Learn page, never by an AI prompt.
+const FOCUS_KEY = "learn.focus";
+const FORWARD_JOURNAL_KEY = "learn.forwardJournal";
 const CANDIDATES = [
   join(process.cwd(), "knowledge", "curriculum.json"),
   join(process.cwd(), "apps", "web", "knowledge", "curriculum.json"),
@@ -139,6 +147,92 @@ const unitPayload = (unit: CurriculumUnit, snap: Snapshot) => {
   };
 };
 
+// ---------- WB-38 / WB-39: validation of the two private JSON settings ----------
+
+const invalid = (): never => {
+  throw new RequestError("Could not save: a field is missing, too long or not valid.");
+};
+const obj = (v: unknown) =>
+  typeof v === "object" && v !== null && !Array.isArray(v)
+    ? (v as Record<string, unknown>)
+    : invalid();
+const str = (v: unknown, max = 2000) => (typeof v === "string" && v.length <= max ? v : invalid());
+const named = (v: unknown) => (str(v, 200).trim() ? (v as string) : invalid());
+const int = (v: unknown, min: number, max: number) =>
+  typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : invalid();
+const list = (v: unknown) => (Array.isArray(v) && v.length <= 100 ? v : invalid());
+const date = (v: unknown) =>
+  typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))
+    ? v
+    : invalid();
+
+function parseFocus(raw: unknown): LearnFocus {
+  const f = obj(raw);
+  const c = f.activeConcept === null ? null : obj(f.activeConcept);
+  return {
+    activeConcept: c && {
+      title: named(c.title),
+      startedOn: date(c.startedOn),
+      days: int(c.days, 1, 365),
+      note: str(c.note),
+    },
+    items: list(f.items).map((raw) => {
+      const i = obj(raw);
+      const totalParts = int(i.totalParts, 0, 10_000);
+      return {
+        id: named(i.id),
+        kind: i.kind === "book" || i.kind === "series" ? i.kind : invalid(),
+        title: named(i.title),
+        doneParts: int(i.doneParts, 0, totalParts),
+        totalParts,
+        takeaway: str(i.takeaway),
+      };
+    }),
+  };
+}
+
+function parseRange(raw: unknown): GoalRange {
+  const r = obj(raw);
+  return {
+    economic: str(r.economic),
+    things: list(r.things).map((raw) => {
+      const t = obj(raw);
+      return {
+        id: named(t.id),
+        text: str(t.text, 300),
+        crossedOffAt: t.crossedOffAt === null ? null : date(t.crossedOffAt),
+      };
+    }),
+    become: str(r.become),
+  };
+}
+
+function parseForwardJournal(raw: unknown): ForwardJournal {
+  const j = obj(raw);
+  const reasons = obj(j.reasons);
+  return {
+    reasons: {
+      personal: str(reasons.personal),
+      forOthers: str(reasons.forOthers),
+      honestSmall: str(reasons.honestSmall),
+    },
+    enoughNumber: str(j.enoughNumber, 100),
+    enoughPurpose: str(j.enoughPurpose),
+    shortRange: parseRange(j.shortRange),
+    longRange: parseRange(j.longRange),
+    lastReviewedOn: j.lastReviewedOn === null ? null : date(j.lastReviewedOn),
+  };
+}
+
+/** The stored value, or the empty one when nothing (or something unreadable) is stored. */
+function stored<T>(key: string, parse: (raw: unknown) => T, empty: () => T): T {
+  try {
+    return parse(JSON.parse(getSetting(key) ?? "null"));
+  } catch {
+    return empty();
+  }
+}
+
 /** Everything the Learn page shows: today's unit, due cards, this week's block, week list. */
 export function learnView() {
   const snap = snapshot();
@@ -176,6 +270,8 @@ export function learnView() {
   return {
     today: day,
     blockWeekday: weekday,
+    focus: stored(FOCUS_KEY, parseFocus, emptyFocus),
+    forwardJournal: stored(FORWARD_JOURNAL_KEY, parseForwardJournal, emptyForwardJournal),
     unit: current ? unitPayload(current, snap) : null,
     due,
     weekBlock: block ? unitPayload(block, snap) : null,
@@ -230,6 +326,16 @@ export function learnAction(body: Body): { saved: true } {
     if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > 6)
       bad("Choose a weekday from 0 to 6.");
     setSetting(BLOCK_WEEKDAY_KEY, String(n));
+    return { saved: true };
+  }
+
+  if (action === "focus") {
+    setSetting(FOCUS_KEY, JSON.stringify(parseFocus(body.focus)));
+    return { saved: true };
+  }
+
+  if (action === "forwardJournal") {
+    setSetting(FORWARD_JOURNAL_KEY, JSON.stringify(parseForwardJournal(body.journal)));
     return { saved: true };
   }
 

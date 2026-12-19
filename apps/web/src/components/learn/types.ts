@@ -1,5 +1,5 @@
 import type { CurriculumUnit } from "@/lib/curriculum";
-import type { UnitStatus, WeekSummary } from "@/lib/learn";
+import type { ForwardJournal, LearnFocus, UnitStatus, WeekSummary } from "@/lib/learn";
 
 export interface UnitView {
   unit: CurriculumUnit;
@@ -27,6 +27,8 @@ export interface DueCard {
 export interface LearnView {
   today: string;
   blockWeekday: number;
+  focus: LearnFocus;
+  forwardJournal: ForwardJournal;
   unit: UnitView | null;
   due: { cards: DueCard[]; waiting: number };
   weekBlock: UnitView | null;

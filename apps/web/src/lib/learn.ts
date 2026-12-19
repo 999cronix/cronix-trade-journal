@@ -189,3 +189,67 @@ export function replayCountError(hits: number, total: number): string | null {
   if (hits > total) return "Correct cannot be higher than total.";
   return null;
 }
+
+// ---------- WB-38 focus and WB-39 forward journal (private, settings JSON) ----------
+
+export const CONCEPT_DAYS = 14;
+export const GOALS_REVIEW_DAYS = 90;
+
+export interface ActiveConcept {
+  title: string;
+  startedOn: string;
+  days: number;
+  note: string;
+}
+export interface LearningItem {
+  id: string;
+  kind: "book" | "series";
+  title: string;
+  doneParts: number;
+  totalParts: number;
+  takeaway: string;
+}
+export interface LearnFocus {
+  activeConcept: ActiveConcept | null;
+  items: LearningItem[];
+}
+
+export interface GoalThing {
+  id: string;
+  text: string;
+  crossedOffAt: string | null;
+}
+export interface GoalRange {
+  economic: string;
+  things: GoalThing[];
+  become: string;
+}
+export interface ForwardJournal {
+  reasons: { personal: string; forOthers: string; honestSmall: string };
+  enoughNumber: string;
+  enoughPurpose: string;
+  shortRange: GoalRange;
+  longRange: GoalRange;
+  lastReviewedOn: string | null;
+}
+
+export const emptyFocus = (): LearnFocus => ({ activeConcept: null, items: [] });
+export const emptyForwardJournal = (): ForwardJournal => ({
+  reasons: { personal: "", forOthers: "", honestSmall: "" },
+  enoughNumber: "",
+  enoughPurpose: "",
+  shortRange: { economic: "", things: [], become: "" },
+  longRange: { economic: "", things: [], become: "" },
+  lastReviewedOn: null,
+});
+
+const daysSince = (from: string, today: string) =>
+  (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
+
+/** One concept at a time: switching inside its days asks first. */
+export const switchNeedsConfirm = (active: ActiveConcept | null, today: string): boolean =>
+  active !== null && daysSince(active.startedOn, today) < active.days;
+
+/** Read the goals again every 90 days; nothing to remind before the first read. */
+export const reviewDue = (lastReviewedOn: string | null, today: string): boolean =>
+  lastReviewedOn !== null && daysSince(lastReviewedOn, today) > GOALS_REVIEW_DAYS;

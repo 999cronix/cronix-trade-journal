@@ -1,6 +1,7 @@
 "use client";
 import { Suspense, useState } from "react";
 import { FilterBar } from "@/components/filter-bar";
+import { ActiveConceptCard, ForwardJournalCard } from "@/components/learn/focus-and-goals";
 import { DueReviews } from "@/components/learn/due-reviews";
 import { ProgressList } from "@/components/learn/progress-list";
 import { Routines } from "@/components/learn/routines";
@@ -62,6 +63,13 @@ function Learn() {
               busy={busy}
             />
             <ProgressList weeks={data.weeks} />
+            <ActiveConceptCard focus={data.focus} today={data.today} act={act} busy={busy} />
+            <ForwardJournalCard
+              journal={data.forwardJournal}
+              today={data.today}
+              act={act}
+              busy={busy}
+            />
           </>
         )}
         <Routines />
