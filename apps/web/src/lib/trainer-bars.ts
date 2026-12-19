@@ -9,8 +9,9 @@ export interface Bar {
 }
 
 // Bucket size in ms for each supported timeframe. Crypto base data is 5m,
-// index base data is 1m — so the sub-5m keys only apply to indices.
+// index base data is 1m — so the sub-5m keys only apply to indices. 30s needs a *-s30.csv.
 export const TF_MS: Record<string, number> = {
+  "30s": 30_000,
   "1m": 60_000,
   "2m": 120_000,
   "3m": 180_000,
@@ -24,7 +25,11 @@ export const TF_MS: Record<string, number> = {
 };
 
 // klinecharts period for a timeframe key.
-export const TF_PERIOD: Record<string, { type: "minute" | "hour" | "day"; span: number }> = {
+export const TF_PERIOD: Record<
+  string,
+  { type: "second" | "minute" | "hour" | "day"; span: number }
+> = {
+  "30s": { type: "second", span: 30 },
   "1m": { type: "minute", span: 1 },
   "2m": { type: "minute", span: 2 },
   "3m": { type: "minute", span: 3 },
@@ -89,7 +94,7 @@ export function aggregateUpTo(
   return aggregate(bars.slice(0, lo), tf, baseMs);
 }
 
-const MTF_CHOICES = ["5m", "15m", "30m", "1h", "4h", "1d"];
+const MTF_CHOICES = ["1m", "5m", "15m", "30m", "1h", "4h", "1d"];
 
 /** Second-chart timeframes that make sense next to a main chart on `tf`: strictly larger ones. */
 export function timeframesAbove(tf: string): string[] {
@@ -101,4 +106,34 @@ export function timeframesAbove(tf: string): string[] {
 export function chartWithinCursor(bars: Bar[], cursor: number): boolean {
   const last = bars[bars.length - 1];
   return !last || last.timestamp <= cursor;
+}
+
+// A replay window is 1m data; with a *-s30.csv its newest part (from `fineFrom` on) is 30s
+// candles instead. `fineFrom` = null means plain 1m data.
+
+/** How long the raw candle starting at `timestamp` lasts. */
+export const barDuration = (timestamp: number, fineFrom: number | null) =>
+  fineFrom !== null && timestamp >= fineFrom ? 30_000 : 60_000;
+
+/** How many raw candles have closed by `headEnd` — the only ones allowed on screen (BT-89). */
+export function revealedCount(bars: Bar[], headEnd: number, fineFrom: number | null): number {
+  let lo = 0;
+  let hi = bars.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    const t = bars[mid]!.timestamp;
+    if (t + barDuration(t, fineFrom) <= headEnd) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** Raw candles per replay step: one chart candle, or one minute with the 1m step switched on. */
+export const barsPerStep = (tf: string, oneMinute: boolean, baseMs: number) =>
+  Math.max(1, Math.round((oneMinute ? 60_000 : TF_MS[tf] || baseMs) / baseMs));
+
+/** Revealed raw candles as the chart shows them. The 30s chart never draws 1m candles. */
+export function chartBars(bars: Bar[], tf: string, fineFrom: number | null): Bar[] {
+  if (tf === "30s") return fineFrom === null ? [] : bars.filter((b) => b.timestamp >= fineFrom);
+  return aggregate(bars, tf, fineFrom === null ? 60_000 : 30_000);
 }
