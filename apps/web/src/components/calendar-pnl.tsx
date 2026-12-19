@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import type { CalendarMonth } from "@cronix/journal-core";
 import { cn, fmtMoney } from "@/lib/utils";
 import { Pnl } from "./pnl";
+import { heatToken } from "@/lib/heat";
 import { MonetaryValue, usePrivacy } from "./privacy";
 
 const compactFormatters = new Map<string, Intl.NumberFormat>();
@@ -26,8 +27,8 @@ const compactMoney = (value: number, currency: string) => {
 
 /**
  * The P&L calendar — an HTML grid, not a chart. Each traded day prints its
- * signed P&L and trade count; the background tint scales with magnitude
- * (lightness carries magnitude, which survives CVD; the number carries sign).
+ * signed P&L and trade count; the background is one of four contrast-checked
+ * steps (lightness carries magnitude, which survives CVD; the number carries sign).
  */
 export function CalendarPnl({
   calendar,
@@ -39,7 +40,7 @@ export function CalendarPnl({
   monetary?: boolean;
 }) {
   const maxAbs = Math.max(
-    1,
+    0,
     ...calendar.weeks.flatMap((week) => week.days.map((day) => Math.abs(day?.netPnl ?? 0))),
   );
   return (
@@ -98,7 +99,6 @@ function CalendarWeekRow({
       {week.days.map((day, dayIndex) => {
         if (!day) return <div key={dayIndex} className="journal-calendar-day rounded-md" />;
         const traded = day.trades > 0;
-        const intensity = traded ? 0.1 + 0.38 * (Math.abs(day.netPnl) / maxAbs) : 0;
         const performance =
           !monetary || privacy
             ? "neutral"
@@ -123,15 +123,10 @@ function CalendarWeekRow({
               )}
               data-performance={performance}
               style={
-                traded && monetary && !privacy
+                traded
                   ? {
-                      backgroundColor: `color-mix(in oklab, ${
-                        performance === "profit"
-                          ? "var(--profit-fill)"
-                          : performance === "loss"
-                            ? "var(--loss)"
-                            : "var(--neutral-mid)"
-                      } ${Math.round(intensity * 100)}%, var(--card))`,
+                      backgroundColor:
+                        monetary && !privacy ? heatToken(day.netPnl, maxAbs) : "var(--heat-0)",
                     }
                   : undefined
               }

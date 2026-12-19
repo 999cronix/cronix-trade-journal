@@ -20,6 +20,7 @@ import { SeriesSpread } from "@/components/charts/series-spread";
 import { MarketContext } from "@/components/market-context";
 import { BacktestVsLive } from "@/components/backtest-vs-live";
 import { MonetaryValue, usePrivacy } from "@/components/privacy";
+import { heatToken } from "@/lib/heat";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -133,6 +134,7 @@ function Breakdown({
   primary: Dimension;
   secondary: Dimension;
 }) {
+  const privacy = usePrivacy();
   const rowLabel = (k: string) => (primary === "playbook" ? labels(data, k) : k),
     colLabel = (k: string) => (secondary === "playbook" ? labels(data, k) : k);
   const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -143,7 +145,7 @@ function Breakdown({
         : a.localeCompare(b, undefined, { numeric: true }),
     );
   if (primary === "weekday") rows.sort((a, b) => weekdays.indexOf(a) - weekdays.indexOf(b));
-  const max = data.groups.reduce((max, g) => Math.max(max, Math.abs(g.netPnl)), 1);
+  const max = data.groups.reduce((max, g) => Math.max(max, Math.abs(g.netPnl)), 0);
   const cells = new Map(data.groups.map((g) => [JSON.stringify([g.row, g.column]), g]));
   return (
     <div className="space-y-4">
@@ -181,9 +183,11 @@ function Breakdown({
                           key={c}
                           className="border border-background p-2 text-center tabular-nums"
                           style={{
-                            background: g
-                              ? `color-mix(in srgb, ${g.netPnl >= 0 ? "var(--profit-fill)" : "var(--loss)"} ${8 + (Math.abs(g.netPnl) / max) * 35}%, transparent)`
-                              : undefined,
+                            background: !g
+                              ? undefined
+                              : privacy
+                                ? "var(--heat-0)"
+                                : heatToken(g.netPnl, max),
                           }}
                           tabIndex={0}
                         >
