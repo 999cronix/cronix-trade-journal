@@ -2,13 +2,17 @@ import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "@/db";
 
-/** Replay instruments: 1-minute candles, `time,open,high,low,close,volume`, ascending, in ms UTC. */
+/**
+ * Replay instruments: 1-minute candles, `time,open,high,low,close,volume`, ascending, in ms UTC.
+ * An optional `<symbol>-s30.csv` next to a file holds 30-second candles in the same format.
+ */
 export const REPLAY_FILES = {
   US100: "US100-m1.csv",
   US500: "US500-m1.csv",
   XAUUSD: "XAUUSD-m1.csv",
 } as const;
 export type ReplaySymbol = keyof typeof REPLAY_FILES;
+export type ReplayInterval = "m1" | "s30";
 export const isReplaySymbol = (value: unknown): value is ReplaySymbol =>
   typeof value === "string" && Object.hasOwn(REPLAY_FILES, value);
 
@@ -69,17 +73,21 @@ const lineAt = (
   return Number.isFinite(time) ? { start, time } : null;
 };
 
-const open = (symbol: ReplaySymbol) => {
-  const fd = openSync(join(dataDir(), "replay", REPLAY_FILES[symbol]), "r");
+const open = (symbol: ReplaySymbol, interval: ReplayInterval) => {
+  const file = interval === "s30" ? `${symbol}-s30.csv` : REPLAY_FILES[symbol];
+  const fd = openSync(join(dataDir(), "replay", file), "r");
   return { fd, size: fstatSync(fd).size };
 };
 
 /** First and last candle time of a dataset, or null when the file is missing. */
-export const replayRange = (symbol: ReplaySymbol): { from: number; to: number } | null => {
+export const replayRange = (
+  symbol: ReplaySymbol,
+  interval: ReplayInterval = "m1",
+): { from: number; to: number } | null => {
   let fd: number;
   let size: number;
   try {
-    ({ fd, size } = open(symbol));
+    ({ fd, size } = open(symbol, interval));
   } catch {
     return null;
   }
@@ -100,11 +108,12 @@ export const readReplayBars = (
   symbol: ReplaySymbol,
   from: number,
   to: number,
+  interval: ReplayInterval = "m1",
 ): ReplayBar[] | null => {
   let fd: number;
   let size: number;
   try {
-    ({ fd, size } = open(symbol));
+    ({ fd, size } = open(symbol, interval));
   } catch {
     return null;
   }
@@ -139,4 +148,29 @@ export const readReplayBars = (
   } finally {
     closeSync(fd);
   }
+};
+
+/** How far back from the window's end 30s candles replace the 1m ones (keeps the payload small). */
+const FINE_SPAN = 20 * 86_400_000;
+
+/**
+ * The replay window around `head`: 1m candles, and — when the 30s file covers the head — 30s
+ * candles from `fineFrom` on. That part ends where the 30s file ends, so 1m candles never
+ * follow 30s candles.
+ */
+export const readReplayWindow = (
+  symbol: ReplaySymbol,
+  from: number,
+  to: number,
+  head: number,
+): { coarse: ReplayBar[]; fine: ReplayBar[]; fineFrom: number | null; has30s: boolean } | null => {
+  const range = replayRange(symbol, "s30");
+  const has30s = range !== null;
+  // on a full minute, so the 1m candles before it never overlap
+  const start = range ? Math.ceil(Math.max(from, to - FINE_SPAN, range.from) / 60_000) * 60_000 : 0;
+  const fineFrom = range && start <= head && head < range.to ? start : null;
+  const coarse = readReplayBars(symbol, from, fineFrom === null ? to : fineFrom - 1);
+  if (!coarse) return null;
+  const fine = fineFrom === null ? [] : (readReplayBars(symbol, fineFrom, to, "s30") ?? []);
+  return { coarse, fine, fineFrom, has30s };
 };
