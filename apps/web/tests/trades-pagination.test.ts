@@ -44,7 +44,7 @@ beforeAll(() => {
           symbol: SYMBOLS[i % SYMBOLS.length]!,
           assetClass: i % 4 ? "stock" : "futures",
           direction: i % 3 ? "long" : "short",
-          status: open ? "open" : "closed",
+          status: open ? "open" : "win",
           openedAt,
           // some rows carry an offset instead of "Z"
           closedAt: open
