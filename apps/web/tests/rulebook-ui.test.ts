@@ -47,6 +47,7 @@ const payload = (over: Partial<RulebookPayload["status"]> = {}): RulebookPayload
       message: "",
     },
     bigWeek: null,
+    lowWr: { active: false, winRatePct: null, sample: 0, targetRiskPct: 1, message: "" },
     rules: { weekGain: null, streakLoss: null, correlated: null },
     weekGainActive: false,
     eventDay: false,

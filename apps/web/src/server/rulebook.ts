@@ -10,6 +10,7 @@ import {
   drawdownState,
   followedStreak,
   groupOf,
+  lowWrState,
   riskCheck,
   sanitizeRulebook,
   sizeWindow,
@@ -271,6 +272,7 @@ export function rulebookStatus(accountId: string | null): RulebookStatus {
       [...byDay].map(([day, r]) => ({ day, r })),
       today,
     ),
+    lowWr: lowWrState(rb, rows),
     rules: {
       weekGain: contingencyRule(rb, "weekGain"),
       streakLoss: contingencyRule(rb, "streakLoss"),

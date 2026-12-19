@@ -52,6 +52,8 @@ export interface Rulebook {
   windowTrades: number;
   bigWeekR: number | null;
   bigWeekSizePct: number;
+  /** WB-05: smaller size while the win rate of the last decided trades is low (036 p. 1) */
+  lowWrWindow: { enabled: boolean; lookbackTrades: number; minWrPct: number; cutPct: number };
   // WB-06
   contingencies: Contingency[];
   weekGainTriggerPct: number | null;
@@ -131,6 +133,7 @@ export function defaultRulebook(legacy?: Partial<BreakerLimits> | null): Ruleboo
     windowTrades: 2,
     bigWeekR: null,
     bigWeekSizePct: 50,
+    lowWrWindow: { enabled: false, lookbackTrades: 10, minWrPct: 35, cutPct: 50 },
     contingencies: Object.values(CONTINGENCY_PROMPTS).map((prompt) => ({ prompt, rule: "" })),
     weekGainTriggerPct: null,
     minRr: { crypto: 2, futures: null, gold: null },
@@ -304,6 +307,23 @@ export function sanitizeRulebook(
   if (has("bigWeekSizePct")) {
     if (inRange(raw.bigWeekSizePct, 10, 100)) value.bigWeekSizePct = raw.bigWeekSizePct;
     else bad("bigWeekSizePct", "10 to 100.");
+  }
+  if (has("lowWrWindow")) {
+    const w = raw.lowWrWindow;
+    if (
+      isObject(w) &&
+      typeof w.enabled === "boolean" &&
+      isInt(w.lookbackTrades, 1, 200) &&
+      inRange(w.minWrPct, 1, 100) &&
+      inRange(w.cutPct, 25, 75)
+    )
+      value.lowWrWindow = {
+        enabled: w.enabled,
+        lookbackTrades: w.lookbackTrades,
+        minWrPct: w.minWrPct,
+        cutPct: w.cutPct,
+      };
+    else bad("lowWrWindow", "trades 1 to 200, win rate 1 to 100, cut 25 to 75.");
   }
   if (has("contingencies")) {
     const c = raw.contingencies;
@@ -854,6 +874,44 @@ export function bigWeekState(
 // ---------- WB-06 if-then rules ----------
 
 /** The rule Felix wrote for a trigger, or null when it is empty. Text only, never a gate. */
+/**
+ * WB-05: the win rate of the newest decided trades (break-even left out). Only a hint, never a
+ * gate; needs a full sample.
+ */
+export function lowWrState(
+  rb: Rulebook,
+  closedTrades: { status: string; closedAt: string | null }[],
+): {
+  active: boolean;
+  winRatePct: number | null;
+  sample: number;
+  targetRiskPct: number;
+  message: string;
+} {
+  const { enabled, lookbackTrades, minWrPct, cutPct } = rb.lowWrWindow;
+  const newest = closedTrades
+    .filter((t) => t.closedAt && (t.status === "win" || t.status === "loss"))
+    .sort((a, b) => b.closedAt!.localeCompare(a.closedAt!))
+    .slice(0, lookbackTrades);
+  const sample = newest.length;
+  const winRatePct = sample
+    ? (newest.filter((t) => t.status === "win").length / sample) * 100
+    : null;
+  const baseRisk = rb.learning ? rb.learningRiskPct : rb.maxRiskPct;
+  const active =
+    enabled && sample >= lookbackTrades && winRatePct !== null && winRatePct < minWrPct;
+  const targetRiskPct = active ? Math.round(baseRisk * (1 - cutPct / 100) * 1000) / 1000 : baseRisk;
+  return {
+    active,
+    winRatePct,
+    sample,
+    targetRiskPct,
+    message: active
+      ? `Low-WR environment (${Math.round(winRatePct!)}% over last ${sample} trades): cut risk by ${cutPct}% (target ${fmtPct(targetRiskPct)}) until win rate recovers (036 p. 1).`
+      : "",
+  };
+}
+
 export function contingencyRule(rb: Rulebook, key: ContingencyKey): string | null {
   const rule = rb.contingencies.find((c) => c.prompt === CONTINGENCY_PROMPTS[key])?.rule.trim();
   return rule || null;
@@ -885,6 +943,7 @@ export interface RulebookStatus {
   lastClosed?: { key: string; status: string; closedAt: string | null } | null;
   window: SizeWindow;
   bigWeek: string | null;
+  lowWr: ReturnType<typeof lowWrState>;
   /** Written if-then rules that apply right now (text only, never a gate). */
   rules: { weekGain: string | null; streakLoss: string | null; correlated: string | null };
   weekGainActive: boolean;

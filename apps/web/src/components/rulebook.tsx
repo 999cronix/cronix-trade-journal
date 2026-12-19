@@ -580,11 +580,40 @@ export function Rulebook() {
               onChange={(v) => v !== null && set({ bigWeekSizePct: v })}
             />
           </Row>
+          <Check
+            label="Low win-rate regime cut (036 p. 1)"
+            checked={draft.lowWrWindow.enabled}
+            onChange={(enabled) => set({ lowWrWindow: { ...draft.lowWrWindow, enabled } })}
+          />
+          <Row>
+            <NumField
+              label="Last N closed trades"
+              value={draft.lowWrWindow.lookbackTrades}
+              onChange={(v) =>
+                v !== null && set({ lowWrWindow: { ...draft.lowWrWindow, lookbackTrades: v } })
+              }
+            />
+            <NumField
+              label="Below win rate (%)"
+              value={draft.lowWrWindow.minWrPct}
+              onChange={(v) =>
+                v !== null && set({ lowWrWindow: { ...draft.lowWrWindow, minWrPct: v } })
+              }
+            />
+            <NumField
+              label="Cut size by (%)"
+              value={draft.lowWrWindow.cutPct}
+              onChange={(v) =>
+                v !== null && set({ lowWrWindow: { ...draft.lowWrWindow, cutPct: v } })
+              }
+            />
+          </Row>
           <p className="text-body text-muted-foreground">
             {status.window.active
               ? redact(status.window.message)
               : "No size-reduction window active."}
             {status.bigWeek && ` ${redact(status.bigWeek)}.`}
+            {status.lowWr.active && ` ${status.lowWr.message}`}
           </p>
         </Block>
         <Block

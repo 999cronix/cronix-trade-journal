@@ -82,6 +82,11 @@ export function RuleBanners({ show }: { show: Kind[] }) {
           ))}
         </Banner>
       )}
+      {show.includes("window") && status.lowWr.active && (
+        <Banner tone="warn" title="Low win rate" href="/rules#WB-05">
+          <p>{status.lowWr.message}</p>
+        </Banner>
+      )}
       {show.includes("bigWeek") && status.bigWeek && (
         <Banner tone="warn" title={redact(status.bigWeek)} href="/rules#WB-05">
           <p>Strong weeks are when size creeps up.</p>
