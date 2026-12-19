@@ -65,7 +65,7 @@ export function RollingTradeChart({
             tickLine={false}
             axisLine={false}
           />
-          {!rate && <ReferenceLine y={0} stroke={tokens.baseline} />}
+          {!rate && <ReferenceLine y={0} stroke={tokens.baseline} strokeDasharray="2 3" />}
           <ReferenceLine
             y={reference}
             stroke={tokens.inkMuted}

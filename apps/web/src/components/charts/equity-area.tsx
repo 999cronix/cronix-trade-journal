@@ -15,6 +15,7 @@ import { fmtMoney, fmtPercent } from "@/lib/utils";
 import { usePrivacy } from "../privacy";
 import { tooltipStyle, useVizTokens } from "./tokens";
 import { ChartFrame } from "./chart-frame";
+import { chartSummary } from "@/lib/chart-summary";
 
 export interface EquityPointDatum {
   t: string;
@@ -49,7 +50,14 @@ export function EquityArea({
   const bottom = Math.min(0, ...data.map((point) => point.cumNetPnl));
   const zero = top === bottom ? 100 : (top / (top - bottom)) * 100;
   return (
-    <ChartFrame height={height}>
+    <ChartFrame
+      height={height}
+      label={chartSummary(
+        valueLabel,
+        data.map((point) => point.cumNetPnl),
+        privateMode ? null : formatValue,
+      )}
+    >
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart
           key={String(privateMode)}
@@ -87,7 +95,7 @@ export function EquityArea({
               privateMode ? "••••" : formatValue(value).replace(".00", "")
             }
           />
-          <ReferenceLine y={0} stroke={t.baseline} />
+          <ReferenceLine y={0} stroke={t.baseline} strokeDasharray="2 3" />
           <Tooltip
             contentStyle={tooltipStyle(t)}
             labelFormatter={(value) => String(value).slice(0, 10)}

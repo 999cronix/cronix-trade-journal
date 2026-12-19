@@ -63,7 +63,7 @@ export function CalendarDailyChart({
               privacy ? "••••" : fmtMoney(value, currency).replace(/\.00$/, "")
             }
           />
-          <ReferenceLine y={0} stroke={tokens.baseline} />
+          <ReferenceLine y={0} stroke={tokens.baseline} strokeDasharray="2 3" />
           <Tooltip
             contentStyle={tooltipStyle(tokens)}
             cursor={{ fill: tokens.gridline, opacity: 0.35 }}

@@ -15,6 +15,7 @@ import { fmtMoney } from "@/lib/utils";
 import { usePrivacy } from "../privacy";
 import { tooltipStyle, useVizTokens } from "./tokens";
 import { ChartFrame } from "./chart-frame";
+import { chartSummary } from "@/lib/chart-summary";
 
 export interface DailyBarDatum {
   date: string;
@@ -36,7 +37,14 @@ export function DailyBars({
   const privateMode = usePrivacy();
   if (!t) return <div style={{ height }} />;
   return (
-    <ChartFrame height={height}>
+    <ChartFrame
+      height={height}
+      label={chartSummary(
+        "Daily net P&L",
+        data.map((day) => day.netPnl),
+        privateMode ? null : (value) => fmtMoney(value),
+      )}
+    >
       <ResponsiveContainer width="100%" height="100%">
         <BarChart
           key={String(privateMode)}
@@ -61,7 +69,7 @@ export function DailyBars({
               privateMode ? "••••" : fmtMoney(value).replace(".00", "")
             }
           />
-          <ReferenceLine y={0} stroke={t.baseline} />
+          <ReferenceLine y={0} stroke={t.baseline} strokeDasharray="2 3" />
           <Tooltip
             contentStyle={tooltipStyle(t)}
             formatter={(value) => [privateMode ? "Hidden" : fmtMoney(Number(value)), "Net P&L"]}

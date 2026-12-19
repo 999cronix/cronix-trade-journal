@@ -6,12 +6,20 @@ import type { ReactNode } from "react";
 export function ChartFrame({
   children,
   height,
+  label,
 }: {
   children: ReactNode;
   height: number | `${number}%`;
+  /** Short summary for screen readers; no amounts in privacy mode. */
+  label?: string;
 }) {
   return (
-    <div className="journal-chart-frame" style={{ height }}>
+    <div
+      className="journal-chart-frame"
+      style={{ height }}
+      role={label ? "group" : undefined}
+      aria-label={label}
+    >
       {children}
     </div>
   );

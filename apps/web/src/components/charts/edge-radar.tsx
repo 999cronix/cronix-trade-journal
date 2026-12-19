@@ -40,7 +40,10 @@ export function EdgeRadar({
     value: Math.round(components[key]),
   }));
   return (
-    <ChartFrame height={height}>
+    <ChartFrame
+      height={height}
+      label={`Edge Score components out of 100: ${data.map((d) => `${d.metric} ${d.value}`).join(", ")}.`}
+    >
       <ResponsiveContainer
         width="100%"
         height="100%"

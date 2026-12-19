@@ -6,6 +6,7 @@ import type { EChartsOption } from "echarts";
 import { fmtMoney, fmtNumber } from "@/lib/utils";
 import { usePrivacy } from "../privacy";
 import { useVizTokens } from "./tokens";
+import { chartSummary } from "@/lib/chart-summary";
 
 const EChart = dynamic(() => import("./echart").then((module) => module.EChart), { ssr: false });
 
@@ -77,7 +78,8 @@ export function TimeHeatmap({
           type: "category",
           data: categories,
           gridIndex: 0,
-          axisLine: { lineStyle: { color: t.baseline } },
+          // this axis sits on zero: dashed like every other zero line
+          axisLine: { onZero: true, lineStyle: { color: t.baseline, type: "dashed" } },
           axisLabel: { show: false },
           axisTick: { show: false },
         },
@@ -146,7 +148,16 @@ export function TimeHeatmap({
   }, [hours, t, privateMode, currency]);
 
   return (
-    <div ref={host} style={{ height }}>
+    <div
+      ref={host}
+      style={{ height }}
+      role="img"
+      aria-label={chartSummary(
+        "Net P&L by opening hour",
+        hours.map((h) => h.netPnl),
+        privateMode ? null : (value) => fmtMoney(value, currency),
+      )}
+    >
       {visible && option && <EChart key={String(privateMode)} option={option} height={height} />}
     </div>
   );

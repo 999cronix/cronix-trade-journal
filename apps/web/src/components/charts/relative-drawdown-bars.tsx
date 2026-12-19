@@ -5,6 +5,7 @@ import type { RelativeDrawdownPoint } from "@cronix/journal-core";
 import { fmtPercent } from "@/lib/utils";
 import { tooltipStyle, useVizTokens } from "./tokens";
 import { ChartFrame } from "./chart-frame";
+import { chartSummary } from "@/lib/chart-summary";
 
 export function RelativeDrawdownBars({ data }: { data: RelativeDrawdownPoint[] }) {
   const tokens = useVizTokens();
@@ -32,7 +33,14 @@ export function RelativeDrawdownBars({ data }: { data: RelativeDrawdownPoint[] }
           Set an initial balance to chart relative drawdown.
         </div>
       ) : (
-        <ChartFrame height={96}>
+        <ChartFrame
+          height={96}
+          label={chartSummary(
+            "Relative drawdown",
+            available.map((point) => Math.abs(point.drawdownPct)),
+            (value) => fmtPercent(value, 2),
+          )}
+        >
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               data={chartData}

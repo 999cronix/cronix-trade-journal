@@ -1606,3 +1606,11 @@ body.dashboard-is-dragging * {
   max-width: 100%;
   border-radius: 6px;
 }
+
+/* Printing a page keeps the content and drops the navigation (DES-44). */
+@media print {
+  .journal-desktop-sidebar,
+  .journal-mobile-header {
+    display: none !important;
+  }
+}

@@ -93,7 +93,7 @@ export function TradeScatter({
             axisLine={false}
           />
           <ZAxis range={[44, 44]} />
-          <ReferenceLine y={0} stroke={tokens.inkMuted} />
+          <ReferenceLine y={0} stroke={tokens.inkMuted} strokeDasharray="2 3" />
           <Tooltip
             cursor={{ strokeDasharray: "3 3", stroke: tokens.inkMuted }}
             content={({ active, payload }) => {
