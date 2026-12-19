@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Suspense, useState } from "react";
+import dynamic from "next/dynamic";
 import type {
   CalendarMonth,
   DayStats,
@@ -11,11 +12,7 @@ import type {
 } from "@cronix/journal-core";
 import { dayKeyOf, relativeDrawdownCurve } from "@cronix/journal-core";
 import { CalendarPnl } from "@/components/calendar-pnl";
-import { DailyBars } from "@/components/charts/daily-bars";
-import { EdgeRadar } from "@/components/charts/edge-radar";
-import { EquityArea } from "@/components/charts/equity-area";
 import { Gauge } from "@/components/charts/gauge";
-import { RelativeDrawdownBars } from "@/components/charts/relative-drawdown-bars";
 import { TimeHeatmap } from "@/components/charts/time-heatmap";
 import {
   ArrowUpDown,
@@ -48,6 +45,28 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { HelpHint, Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { postJson, useApi } from "@/lib/use-api";
 import { cn, fmtDuration, fmtMoney, fmtNumber, fmtPercent } from "@/lib/utils";
+
+// recharts stays out of the first load; each placeholder keeps the chart's height.
+const fill = () => <div className="h-full" />;
+const DailyBars = dynamic(
+  () => import("@/components/charts/daily-bars").then((module) => module.DailyBars),
+  { ssr: false, loading: fill },
+);
+const EdgeRadar = dynamic(
+  () => import("@/components/charts/edge-radar").then((module) => module.EdgeRadar),
+  { ssr: false, loading: fill },
+);
+const EquityArea = dynamic(
+  () => import("@/components/charts/equity-area").then((module) => module.EquityArea),
+  { ssr: false, loading: () => <div style={{ height: 240 }} /> },
+);
+const RelativeDrawdownBars = dynamic(
+  () =>
+    import("@/components/charts/relative-drawdown-bars").then(
+      (module) => module.RelativeDrawdownBars,
+    ),
+  { ssr: false, loading: () => <div className="h-24" /> },
+);
 
 interface Bucket {
   key: string;
@@ -719,13 +738,8 @@ function DashboardContent({
                   </HelpHint>
                 </CardHeader>
                 <CardContent>
-                  <TimeHeatmap
-                    hours={data.buckets.hour.map((b) => ({
-                      key: b.key,
-                      netPnl: b.netPnl,
-                      trades: b.trades,
-                    }))}
-                  />
+                  {/* the same array between renders, so the chart is not reset needlessly */}
+                  <TimeHeatmap hours={data.buckets.hour} />
                 </CardContent>
               </Card>
             ),

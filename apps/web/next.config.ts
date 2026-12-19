@@ -39,6 +39,7 @@ const nextConfig: NextConfig = {
   },
   transpilePackages: ["@cronix/journal-core", "@cronix/journal-importers"],
   serverExternalPackages: ["better-sqlite3"],
+  experimental: { optimizePackageImports: ["lucide-react", "echarts"] },
   // Runtime journal files belong on the user's disk, never in a deployable bundle.
   outputFileTracingExcludes: {
     "/*": ["./data/**/*", "../../outputs/**/*", "../../.runtime-backup*/**/*"],
