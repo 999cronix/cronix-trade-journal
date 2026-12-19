@@ -83,7 +83,17 @@ export function PlanCockpit({
     onChanged();
     onBack();
   };
+  // WB-44: a plan finished when calm does not open again with one click
   const unlock = async () => {
+    const ok = await ask({
+      title: "Unlock calm plan?",
+      description:
+        "You locked this plan when calm" +
+        (plan.readyAt ? " (" + plan.readyAt.slice(0, 16).replace("T", " ") + ")" : "") +
+        ". Under live candles, urgency does not get a vote (036 p. 11). Unlock only if higher-timeframe structure genuinely changed before entry — never to widen a stop or chase price.",
+      confirm: "Structure changed — unlock",
+    });
+    if (!ok) return;
     try {
       await postJson(`/api/plans/${plan.id}`, { ready: false }, "PATCH");
       onChanged();

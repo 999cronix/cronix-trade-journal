@@ -85,6 +85,12 @@ export function InTrade({
           Partial
         </Button>
       </div>
+      {plan.targets.length > 0 && (
+        <p className="text-meta text-muted-foreground">
+          Planned target hit? Euphoria disguises itself as conviction at peak profit — book what the
+          calm plan says (036 p. 9).
+        </p>
+      )}
       {rb.eqChip && <EquilibriumChip plan={plan} band={rb.eqBand} />}
       {check && (
         <AddCheck

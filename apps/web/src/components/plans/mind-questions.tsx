@@ -44,6 +44,10 @@ export function MindQuestions({
   return (
     <div className="space-y-3">
       <p className="text-meta text-muted-foreground">
+        Defend the space between candle and click: urgency to act right now is not information (036
+        p. 10, 13).
+      </p>
+      <p className="text-meta text-muted-foreground">
         {answered} / {questions.length} answered. One No means no trade. Execute stays locked until
         every answer is Yes or you skip with a reason.
       </p>
