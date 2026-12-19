@@ -31,7 +31,8 @@ const rel = (file: string) => path.relative(repo, file).split(path.sep).join("/"
 const read = (file: string) => fs.readFileSync(file, "utf8");
 
 // Modulspezifikatoren aus import/export-from und dynamischem import().
-const SPECIFIER = /(?:import|export)\s[^;]*?from\s+["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/g;
+const SPECIFIER =
+  /(?:import|export)\s[^;]*?from\s+["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/g;
 function specifiers(file: string): string[] {
   return [...read(file).matchAll(SPECIFIER)].map((m) => m[1] ?? m[2] ?? "");
 }
@@ -46,11 +47,12 @@ function serverCycles(): { nodes: number; cycles: string[][] } {
     const deps = new Set<string>();
     for (const spec of specifiers(file)) {
       let target: string | null = null;
-      if (spec.startsWith("./") || spec.startsWith("../")) target = path.resolve(path.dirname(file), spec);
+      if (spec.startsWith("./") || spec.startsWith("../"))
+        target = path.resolve(path.dirname(file), spec);
       else if (spec.startsWith("@/server/")) target = path.join(src, spec.slice("@/".length));
       if (!target) continue;
-      const hit = [target, `${target}.ts`, `${target}.tsx`, path.join(target, "index.ts")].find((c) =>
-        known.has(c),
+      const hit = [target, `${target}.ts`, `${target}.tsx`, path.join(target, "index.ts")].find(
+        (c) => known.has(c),
       );
       if (hit) deps.add(hit);
     }
@@ -92,10 +94,7 @@ function serverCycles(): { nodes: number; cycles: string[][] } {
 }
 
 const apiRoutes = walk(path.join(src, "app/api"), (file) => path.basename(file) === "route.ts");
-const uiFiles = [
-  ...walk(path.join(src, "lib"), isTs),
-  ...walk(path.join(src, "components"), isTs),
-];
+const uiFiles = [...walk(path.join(src, "lib"), isTs), ...walk(path.join(src, "components"), isTs)];
 const pageFiles = walk(path.join(src, "app"), (file) => /\.tsx$/.test(file));
 
 describe("API-Routen", () => {
@@ -138,7 +137,9 @@ describe("Schichtgrenzen", () => {
 
   it("apps/web importiert keine src-Interna der Pakete, nur die Paket-Exporte (ARC-38)", () => {
     const hits = walk(src, isTs)
-      .filter((file) => specifiers(file).some((s) => /^@cronix\/journal-(core|importers)\/(src|dist)\//.test(s)))
+      .filter((file) =>
+        specifiers(file).some((s) => /^@cronix\/journal-(core|importers)\/(src|dist)\//.test(s)),
+      )
       .map(rel);
     expect(hits).toEqual([]);
   });
@@ -167,9 +168,15 @@ describe("Schutzgrenzen", () => {
   });
 
   it("kein Test schreibt die privaten Wissensdateien mentor.md oder mentor.draft.md", () => {
-    const tests = walk(path.join(web, "tests"), isTs).filter((f) => !f.endsWith("architecture-invariants.test.ts"));
+    const tests = walk(path.join(web, "tests"), isTs).filter(
+      (f) => !f.endsWith("architecture-invariants.test.ts"),
+    );
     const hits = tests
-      .filter((file) => /\b(writeFile|writeFileSync|appendFile|appendFileSync|unlink|unlinkSync|rm|rmSync|rename|renameSync)\(\s*[^)]*mentor(\.draft)?\.md/.test(read(file)))
+      .filter((file) =>
+        /\b(writeFile|writeFileSync|appendFile|appendFileSync|unlink|unlinkSync|rm|rmSync|rename|renameSync)\(\s*[^)]*mentor(\.draft)?\.md/.test(
+          read(file),
+        ),
+      )
       .map(rel);
     expect(hits).toEqual([]);
   });
@@ -177,7 +184,9 @@ describe("Schutzgrenzen", () => {
 
 describe("Werkzeuge", () => {
   it("apps/web hat ein verify-Skript aus typecheck und Tests, ohne next build oder typegen", () => {
-    const pkg = JSON.parse(read(path.join(web, "package.json"))) as { scripts?: Record<string, string> };
+    const pkg = JSON.parse(read(path.join(web, "package.json"))) as {
+      scripts?: Record<string, string>;
+    };
     const verify = pkg.scripts?.verify;
     expect(verify).toBeDefined();
     expect(verify).toMatch(/tsc --noEmit/);
@@ -186,7 +195,9 @@ describe("Werkzeuge", () => {
   });
 
   it("packages/core typisiert auch tests/ mit (ARC-17)", () => {
-    const cfg = JSON.parse(read(path.join(repo, "packages/core/tsconfig.json"))) as { include?: string[] };
+    const cfg = JSON.parse(read(path.join(repo, "packages/core/tsconfig.json"))) as {
+      include?: string[];
+    };
     expect(cfg.include).toContain("tests");
   });
 });
