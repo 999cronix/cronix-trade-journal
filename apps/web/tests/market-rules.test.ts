@@ -139,12 +139,18 @@ const CASES: {
     yes: [plan("BTCUSDT", "long", "weekly"), "headwind"],
     no: plan("BTCUSDT", "long", "daily"),
   },
+  {
+    id: "MR-20",
+    states: { "PAIR:SMT-BTC-ETH": "eth_swept_btc_not" },
+    yes: [plan("BTCUSDT", "short"), "tailwind"],
+    no: plan("NQ", "short"),
+  },
 ];
 
 describe("market rules file", () => {
-  it("holds MR-01 to MR-15, MR-18 and MR-19 as draft-able rules, none of MR-16 or MR-17", () => {
+  it("holds MR-01 to MR-15 and MR-18 to MR-20 as draft-able rules, none of MR-16 or MR-17", () => {
     const ids = RULES.map((r) => r.id);
-    expect(ids).toHaveLength(17);
+    expect(ids).toHaveLength(18);
     expect(ids).toContain("MR-18");
     expect(ids).toContain("MR-19");
     expect(ids).not.toContain("MR-16");

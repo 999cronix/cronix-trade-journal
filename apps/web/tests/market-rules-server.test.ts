@@ -42,9 +42,9 @@ const rules = async () =>
 describe("rule status", () => {
   it("starts every rule as a draft", async () => {
     const r = await rules();
-    expect(r.rules).toHaveLength(17);
+    expect(r.rules).toHaveLength(18);
     expect(r.rules.every((x) => x.status === "draft" && x.decidedAt === null)).toBe(true);
-    expect(r.drafts).toBe(17);
+    expect(r.drafts).toBe(18);
   });
 
   it("approves a rule with a dated note, and rejects unknown ids and statuses", async () => {
@@ -56,7 +56,7 @@ describe("rule status", () => {
     const row = r.rules.find((x) => x.id === "MR-01");
     expect(row?.status).toBe("approved");
     expect(row?.decidedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    expect(r.drafts).toBe(16);
+    expect(r.drafts).toBe(17);
     for (const body of [
       { ruleId: "MR-99", status: "approved" },
       { ruleId: "MR-01", status: "maybe" },
