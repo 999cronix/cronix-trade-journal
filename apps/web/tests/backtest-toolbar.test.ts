@@ -14,6 +14,8 @@ const base = {
   busy: false,
   tf: "5m",
   onTf: noop,
+  has30s: false,
+  fine: false,
   smt: false,
   toggleSmt: noop,
   mtf: null,
@@ -111,5 +113,25 @@ describe("BacktestToolbar", () => {
     const closed = html({ panelOpen: false });
     expect(closed).toContain('aria-label="Handels-Panel einblenden"');
     expect(closed).toContain('aria-pressed="true"');
+  });
+});
+
+describe("30s button", () => {
+  const html = (props: Partial<typeof base>) =>
+    renderToStaticMarkup(createElement(BacktestToolbar, { ...base, ...props }));
+
+  it("is greyed out with the download command while there is no s30 file", () => {
+    expect(html({})).toMatch(
+      /title="Keine 30s-Daten: pnpm data:update --tf s30"><button[^>]*disabled/,
+    );
+  });
+  it("says so when the file does not cover the current day", () => {
+    expect(html({ has30s: true })).toContain("30s-Daten decken diesen Zeitpunkt nicht ab");
+  });
+  it("is usable when 30s candles are loaded", () => {
+    const out = html({ has30s: true, fine: true });
+    expect(out).not.toContain("Keine 30s-Daten");
+    expect(out).toContain('title="30s-Daten"');
+    expect(out).toMatch(/>30s<\/button>/);
   });
 });

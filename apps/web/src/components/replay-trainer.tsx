@@ -3,8 +3,11 @@ import { dataUrlToBlob } from "@/lib/data-url";
 import { memo, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Settings2, Trash2 } from "lucide-react";
 import {
-  aggregate,
   aggregateUpTo,
+  barDuration,
+  barsPerStep,
+  chartBars,
+  revealedCount,
   type Bar,
   TF_MS,
   TF_PERIOD,
@@ -111,7 +114,6 @@ import {
 const FORWARD_DAYS = 6; // replay window ahead of the head; extended automatically at its end
 const CTX_DAYS = 90; // history behind the head — enough for 1d candles and HTF levels
 const BAR_SPACE = 6;
-const BASE_MS = 60_000; // replay data is 1-minute
 const DAY = 86_400_000;
 const RIGHT_PAD = 200; // space right of the last candle; constant, so closing a trade never shifts the view
 const SNAP_OVERLAYS = new Set(["trendline", "arrow", "straightLine", "rayLine", "segment"]);
@@ -218,7 +220,9 @@ export function ReplayTrainer({
   const boxRef = useRef<HTMLDivElement>(null);
   const kcRef = useRef<typeof import("klinecharts") | null>(null);
   const chartRef = useRef<ReturnType<typeof import("klinecharts").init> | null>(null);
-  const rawRef = useRef<Bar[]>([]); // full loaded window (1m, incl. hidden future)
+  const rawRef = useRef<Bar[]>([]); // full loaded window (1m / 30s, incl. hidden future)
+  const fineRef = useRef<number | null>(null); // from here on the window is 30s candles
+  const has30sRef = useRef(false);
   const tfBarsRef = useRef<Bar[]>([]); // exactly the on-screen bars
   const shownRef = useRef(0); // how many raw bars are revealed
   const cursorRef = useRef(0); // timestamp of the last revealed raw bar (replay head)
@@ -241,6 +245,7 @@ export function ReplayTrainer({
   const box2Ref = useRef<HTMLDivElement>(null);
   const chart2Ref = useRef<ReturnType<typeof import("klinecharts").init> | null>(null);
   const raw2Ref = useRef<Bar[]>([]);
+  const fine2Ref = useRef<number | null>(null);
   const tf2BarsRef = useRef<Bar[]>([]);
   // zoom and scroll offset of the second chart, kept while it is switched off and on again
   const view2Ref = useRef<{ space: number; offset: number } | null>(null);
@@ -513,18 +518,19 @@ export function ReplayTrainer({
   }
 
   // ── replay core ─────────────────────────────────────────────────────
-  const perStep = () =>
-    stepOneRef.current ? 1 : Math.max(1, Math.round((TF_MS[tfRef.current] || BASE_MS) / BASE_MS));
+  /** length of the raw candles around the replay head */
+  const baseMs = () => barDuration(cursorRef.current, fineRef.current);
+  const perStep = () => barsPerStep(tfRef.current, stepOneRef.current, baseMs());
   const lastPrice = () => rawRef.current[shownRef.current - 1]?.close ?? 0;
   const busy = () => !!orderRef.current || !!posRef.current;
 
   // The chart shows ONLY the revealed raw bars, aggregated to the timeframe:
   // every TF agrees, and the last candle closes exactly at the replay head.
   const rebuild = useCallback(() => {
-    tfBarsRef.current = aggregate(
+    tfBarsRef.current = chartBars(
       rawRef.current.slice(0, shownRef.current),
       tfRef.current,
-      BASE_MS,
+      fineRef.current,
     );
     return tfBarsRef.current;
   }, []);
@@ -536,12 +542,14 @@ export function ReplayTrainer({
     const chart = chart2Ref.current;
     if (!chart) return;
     // Multi-TF reuses the main chart's raw bars; the cut at the cursor (BT-89) is in aggregateUpTo
+    // the other market may have coarser data: only its candles closed by the head (BT-89)
+    const headEnd = cursorRef.current + baseMs();
     tf2BarsRef.current = mtfRef.current
-      ? aggregateUpTo(rawRef.current, cursorRef.current, mtfRef.current, BASE_MS)
-      : aggregate(
-          raw2Ref.current.slice(0, firstAfter(raw2Ref.current, cursorRef.current)),
+      ? aggregateUpTo(rawRef.current, cursorRef.current, mtfRef.current, baseMs())
+      : chartBars(
+          raw2Ref.current.slice(0, revealedCount(raw2Ref.current, headEnd, fine2Ref.current)),
           tfRef.current,
-          BASE_MS,
+          fine2Ref.current,
         );
     chart.resetData();
   }
@@ -584,7 +592,7 @@ export function ReplayTrainer({
       if (structureKey() !== structureBefore) bump();
       else live.publish();
       const adv = shownRef.current - prevShown;
-      const gap = adv > 0 && cursorRef.current - prevCursor > adv * BASE_MS * 2;
+      const gap = adv > 0 && cursorRef.current - prevCursor > adv * baseMs() * 2;
       setStatus(gap ? "Wochenend-/Sessionlücke übersprungen" : "");
     }, 0);
     latest.current.onCursor(cursorRef.current, tfRef.current);
@@ -605,13 +613,22 @@ export function ReplayTrainer({
     try {
       const to = anchor + FORWARD_DAYS * DAY;
       const r = await fetch(
-        `/api/replay?symbol=${symbol}&to=${to}&days=${CTX_DAYS + FORWARD_DAYS}`,
+        `/api/replay?symbol=${symbol}&to=${to}&days=${CTX_DAYS + FORWARD_DAYS}&head=${anchor}`,
         { signal: abortRef.current.signal },
       );
       const d = await r.json();
       if (!d.ok || !d.bars?.length) {
         setStatus("Keine Kursdaten für diesen Zeitraum.");
         return;
+      }
+      const headEnd = cursorRef.current + baseMs(); // of the window being replaced
+      fineRef.current = d.fineFrom ?? null;
+      has30sRef.current = !!d.has30s;
+      const no30s = tfRef.current === "30s" && fineRef.current === null;
+      if (no30s) {
+        tfRef.current = "1m";
+        setTf("1m");
+        if (mtfRef.current && !timeframesAbove("1m").includes(mtfRef.current)) setMtf(null);
       }
       rawRef.current = (d.bars as number[][]).map((b) => ({
         timestamp: b[0]!,
@@ -621,7 +638,9 @@ export function ReplayTrainer({
         close: b[4]!,
         volume: b[5]!,
       }));
-      const n = firstAfter(rawRef.current, anchor);
+      const n = keep
+        ? revealedCount(rawRef.current, headEnd, fineRef.current)
+        : firstAfter(rawRef.current, anchor);
       if (keep && n >= rawRef.current.length) {
         setStatus("Ende der Kursdaten erreicht.");
         stopPlay();
@@ -648,7 +667,8 @@ export function ReplayTrainer({
       setJumpDate(
         `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, "0")}-${String(h.getDate()).padStart(2, "0")}`,
       );
-      if (!keep) setStatus("");
+      if (no30s) setStatus("30s-Daten decken diesen Zeitpunkt nicht ab – Zeitrahmen 1m.");
+      else if (!keep) setStatus("");
       latest.current.onCursor(cursorRef.current, tfRef.current);
     } catch {
       if (abortRef.current.signal.aborted) return; // the page was left: nothing to report
@@ -676,12 +696,14 @@ export function ReplayTrainer({
     }
     const other = otherIndex(symbol);
     const to = cursorRef.current + FORWARD_DAYS * DAY;
-    fetch(`/api/replay?symbol=${other}&to=${to}&days=${CTX_DAYS + FORWARD_DAYS}`, {
+    const query = `to=${to}&days=${CTX_DAYS + FORWARD_DAYS}&head=${cursorRef.current}`;
+    fetch(`/api/replay?symbol=${other}&${query}`, {
       signal: abortRef.current.signal,
     })
       .then((r) => r.json())
       .then((d) => {
         if (!d.ok || !d.bars?.length) return;
+        fine2Ref.current = d.fineFrom ?? null;
         raw2Ref.current = (d.bars as number[][]).map((b) => ({
           timestamp: b[0]!,
           open: b[1]!,
@@ -1326,7 +1348,7 @@ export function ReplayTrainer({
 
   // bracket overlay for the pending order or open position
   const tfBucket = (ts: number) => {
-    const ms = TF_MS[tfRef.current] || BASE_MS;
+    const ms = TF_MS[tfRef.current] || 60_000;
     return Math.floor(ts / ms) * ms;
   };
   const tp1Qty = (x: { contracts: number; targets: Target[] }) =>
@@ -2384,6 +2406,8 @@ export function ReplayTrainer({
         busy={busy()}
         tf={tf}
         onTf={tb.onTf}
+        has30s={has30sRef.current}
+        fine={fineRef.current !== null}
         smt={smt}
         toggleSmt={tb.toggleSmt}
         mtf={mtf}

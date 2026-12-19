@@ -16,6 +16,8 @@ const props = {
   busy: false,
   tf: "5m",
   onTf: noop,
+  has30s: false,
+  fine: false,
   smt: false,
   toggleSmt: noop,
   mtf: null,

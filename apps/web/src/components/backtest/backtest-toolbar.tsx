@@ -29,7 +29,7 @@ import {
   type LevelGroup,
 } from "./toolbar-menus";
 
-export const TFS = ["1m", "2m", "3m", "5m", "15m", "30m", "1h", "4h", "1d"];
+export const TFS = ["30s", "1m", "2m", "3m", "5m", "15m", "30m", "1h", "4h", "1d"];
 export const SPEEDS = [0.5, 1, 2, 5, 10];
 export const otherIndex = (s: string) => (s === "US100" ? "US500" : "US100");
 /** SMT compares the two indices; gold has no partner. */
@@ -52,6 +52,8 @@ function BacktestToolbarImpl({
   busy,
   tf,
   onTf,
+  has30s,
+  fine,
   smt,
   toggleSmt,
   mtf,
@@ -104,6 +106,10 @@ function BacktestToolbarImpl({
   busy: boolean;
   tf: string;
   onTf: (tf: string) => void;
+  /** a *-s30.csv exists for this market */
+  has30s: boolean;
+  /** the loaded window has 30s candles around the replay head */
+  fine: boolean;
   smt: boolean;
   toggleSmt: () => void;
   mtf: string | null;
@@ -155,7 +161,10 @@ function BacktestToolbarImpl({
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border bg-card px-2 py-1.5">
       <div className="flex items-center gap-2">
-        <div className="flex items-center gap-2 rounded-lg bg-muted px-3 py-1" title="1m-Daten">
+        <div
+          className="flex items-center gap-2 rounded-lg bg-muted px-3 py-1"
+          title={fine ? "30s-Daten" : "1m-Daten"}
+        >
           <span className="text-body font-semibold">{blind ? "Blind" : contract}</span>
           {!blind && (
             <span className="text-meta text-muted-foreground">
@@ -164,11 +173,29 @@ function BacktestToolbarImpl({
           )}
         </div>
         <Segmented>
-          {TFS.map((t) => (
-            <ToolbarButton key={t} active={tf === t} onClick={() => onTf(t)}>
-              {t}
-            </ToolbarButton>
-          ))}
+          {TFS.map((t) => {
+            const missing = t === "30s" && !fine;
+            const button = (
+              <ToolbarButton key={t} active={tf === t} disabled={missing} onClick={() => onTf(t)}>
+                {t}
+              </ToolbarButton>
+            );
+            // the wrapper carries the title: a disabled button swallows the hover (BT-10)
+            return missing ? (
+              <span
+                key={t}
+                title={
+                  has30s
+                    ? "30s-Daten decken diesen Zeitpunkt nicht ab"
+                    : "Keine 30s-Daten: pnpm data:update --tf s30"
+                }
+              >
+                {button}
+              </span>
+            ) : (
+              button
+            );
+          })}
         </Segmented>
       </div>
       <div className="flex items-center gap-1">
