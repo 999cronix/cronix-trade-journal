@@ -1609,6 +1609,12 @@ body.dashboard-is-dragging * {
 
 /* Printing a page keeps the content and drops the navigation (DES-44). */
 @media print {
+  /* dark theme on paper too: without this the browser drops the backgrounds */
+  html,
+  html * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
   .journal-desktop-sidebar,
   .journal-mobile-header {
     display: none !important;

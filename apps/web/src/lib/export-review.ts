@@ -1,4 +1,5 @@
 import { readVizTokens } from "@/components/charts/tokens";
+import { forceDark } from "@/lib/force-dark";
 
 export interface ReviewDocument {
   title: string;
@@ -30,13 +31,19 @@ export async function buildReviewPdf(doc: ReviewDocument, fontBytes: ArrayBuffer
     );
   pdf.setTitle(doc.title);
   pdf.setCreator("Cronix Trade Journal");
-  let page = pdf.addPage([595, 842]),
+  const darkPage = () => {
+    const next = pdf.addPage([595, 842]);
+    // --surface-1 of the dark theme: exports are always dark.
+    next.drawRectangle({ x: 0, y: 0, width: 595, height: 842, color: rgb(0.075, 0.075, 0.086) });
+    return next;
+  };
+  let page = darkPage(),
     y = 786;
   const addPage = () => {
-    page = pdf.addPage([595, 842]);
+    page = darkPage();
     y = 786;
   };
-  const draw = (text: string, size: number, color = rgb(0.16, 0.19, 0.24)) => {
+  const draw = (text: string, size: number, color = rgb(0.949, 0.949, 0.957)) => {
     const max = 499;
     let line = "";
     // Character wrapping also handles URLs and long unbroken symbols.
@@ -54,7 +61,7 @@ export async function buildReviewPdf(doc: ReviewDocument, fontBytes: ArrayBuffer
     y -= size * 1.55;
   };
   draw(doc.title, 22);
-  if (doc.subtitle) draw(doc.subtitle, 10, rgb(0.4, 0.44, 0.5));
+  if (doc.subtitle) draw(doc.subtitle, 10, rgb(0.65, 0.65, 0.69));
   y -= 14;
   for (const line of doc.lines.flatMap((s) => s.split("\n"))) {
     const heading = /^#{1,6}\s/.test(line);
@@ -93,8 +100,10 @@ export async function exportPdf(doc: ReviewDocument) {
 export async function exportPng(doc: ReviewDocument) {
   await document.fonts.ready;
   // Colors come from the same resolved design tokens the charts paint with,
-  // so an exported card matches the active theme.
+  // always in the dark theme. Read and restore before the next frame paints.
+  const restore = forceDark();
   const t = readVizTokens();
+  restore();
   const canvas = document.createElement("canvas"),
     ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Image export is unavailable in this browser.");

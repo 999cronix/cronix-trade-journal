@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Moon, Sun } from "lucide-react";
+import { darkWhilePrinting } from "@/lib/force-dark";
 import { THEME_KEY, themePreference, type Theme } from "@/lib/theme";
 import { Button } from "./ui/button";
 
@@ -15,6 +16,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     document.documentElement.classList.toggle("dark", next === "dark");
     setTheme(next);
   };
+  useEffect(() => darkWhilePrinting(), []);
   useEffect(() => {
     // Read the pre-paint result, including its storage-unavailable fallback.
     setTheme(document.documentElement.classList.contains("dark") ? "dark" : "light");
