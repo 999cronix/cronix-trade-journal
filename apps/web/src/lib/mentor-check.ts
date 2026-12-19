@@ -23,6 +23,18 @@ const CONTROL_TAG = new RegExp(`<\\s*/?\\s*(?:${CONTROL_TAGS})\\b[^>]*>`, "gi");
  */
 export const escapePromptData = (text: string): string => text.replace(CONTROL_TAG, "");
 
+const PREDICTION_QUESTIONS = [
+  /\bwhere\s+(?:will|is|does|do\s+you\s+(?:think|see))\s+(?!(?:i|my|we|our)\b)[^?.!]*?\b(?:go(?:es|ing)?|head(?:s|ed|ing)?)\b/i,
+  /\bdo\s+you\s+think\s+(?!(?:i|my|we|our)\b)[^?.!]*?\b(?:goes|go\s+to|will\s+(?:go|hit|reach|pump|dump)|hits|reaches|pumps|dumps)\b/i,
+  /\bwill\s+(?!(?:i|my|we|our)\b)(?:the\s+)?\$?[a-z0-9!]{2,10}\s+(?:hit|reach|go\s+(?:to|up|down|higher|lower)|pump|dump|rise|fall|drop)\b/i,
+  /\bwohin\s+(?:geht|läuft)\s+(?!(?:ich|mein)\w*\b)/i,
+  /\bwird\s+(?!(?:ich|mein)\w*\b)[^?.!]*?\b(?:erreichen|steigen|fallen)\b/i,
+];
+
+/** A question about where price will go (036 p. 12), not one about the trader's own record. */
+export const isPredictionQuestion = (question: string): boolean =>
+  PREDICTION_QUESTIONS.some((pattern) => pattern.test(question));
+
 /** Common abbreviations written in capitals: never instrument symbols. */
 const ABBREVIATIONS = new Set(
   `FOMO TP SL BE RR PNL KB ICT PB NY UTC USD EUR GBP JPY CHF AUD CAD NZD AM PM OK ID FVG IFVG MSS BOS SMT POI HTF LTF EQ EQH EQL BSL SSL SFP CISD OTE POC VAH VAL HVN LVN CVD OBV AMD ORB VWAP ATR EMA SMA RSI MACD NFP CPI PPI PCE GDP FOMC FED ECB BOE BOJ ADHD ATH ATL ETF CEO PDF CSV API URL AI UI CET EST EDT PST YTD MTD WTD DCA ITM OTM IV OI IMO TBH NA`.split(

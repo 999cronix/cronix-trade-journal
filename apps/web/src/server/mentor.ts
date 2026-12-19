@@ -5,6 +5,7 @@ import {
   citeTitles,
   escapePromptData,
   type AnswerShape,
+  isPredictionQuestion,
 } from "@/lib/mentor-check";
 import { aiErrorStatus } from "@/lib/ai-settings";
 import { runAi } from "./ai";
@@ -39,6 +40,8 @@ HOW TO ANSWER (inside <answer>)
 - Cite a knowledge section as [KB:<id>] right where you use it. Only ids that were given.
 - Every number must come from <facts> or the given knowledge. Never compute new numbers.
 - His mood or excitement is not evidence. Do not agree because he sounds sure.
+- Never predict where price will go or whether a target will hit. If asked where an asset goes, state that anything can happen and reframe into: what will you do when price reaches your planned level and meets your criteria, and what invalidates it?
+- Peak-profit excitement or "conviction" to hold past planned targets is euphoria, not edge; point back to the written plan's targets.
 - Never say a plan was followed or broken, or that a trade was planned, unless the facts say so.
 - When the facts cannot support a judgement, write "Not judgeable: <what is missing>".
 - When there is too little data for the task, answer only "Not enough data: <what is missing>." and one line on how to record it.
@@ -82,7 +85,11 @@ export async function runMentor(req: MentorRequest): Promise<MentorAnswer> {
     req.traderRules?.trim()
       ? `<trader_rules>\n${escape(req.traderRules.trim())}\n</trader_rules>`
       : "",
-    `<facts>\n${escape(req.facts)}\n${routingFact(req.cls)}\n</facts>`,
+    `<facts>\n${escape(req.facts)}\n${routingFact(req.cls)}${
+      req.note?.tag === "question" && isPredictionQuestion(req.note.text)
+        ? "\n[QuestionFrame] Prediction question detected — do not forecast direction; reframe into conditional if-level-then-action preparation (036 p. 12)."
+        : ""
+    }\n</facts>`,
     req.note?.text.trim()
       ? `<${req.note.tag}>\n${escape(req.note.text.trim())}\n</${req.note.tag}>`
       : "",
