@@ -1,4 +1,16 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  notInArray,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { matchesFilters, type AnalysisFilters, type AnnotatedTrade } from "@cronix/journal-core";
 import { getTimeZone, getMultipliers, getJournalDefaults } from "./settings";
 import { db, trades } from "@/db";
@@ -71,42 +83,153 @@ export const rowToTrade = (row: TradeRow, config = context()): AnnotatedTrade =>
   };
 };
 
+const csv = (value: string) =>
+  value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+/** Stored symbols that match, compared in JavaScript: SQLite's upper() only knows ASCII. */
+const symbolsMatching = (value: string): string[] => {
+  const wanted = csv(value.toUpperCase());
+  return db
+    .selectDistinct({ symbol: trades.symbol })
+    .from(trades)
+    .all()
+    .map((row) => row.symbol)
+    .filter((symbol) => wanted.includes(symbol.toUpperCase()));
+};
+
+/** Filters that SQL decides exactly as `matchesFilters` does; any other one is only narrowed. */
+const EXACT = new Set([
+  "accounts",
+  "accountIds",
+  "playbookId",
+  "direction",
+  "assetClass",
+  "symbol",
+  "excludeSymbol",
+  "reviewed",
+]);
+const isExact = (filters: TradeFilters) =>
+  Object.entries(filters).every(
+    ([key, value]) =>
+      !value ||
+      EXACT.has(key) ||
+      // win, loss and breakeven depend on the tolerance, which only rowToTrade knows
+      (key === "status" && (value === "open" || value === "closed")),
+  );
+
+/** A day key near `day`; wide enough that no time zone or stored offset can fall outside. */
+const shiftDay = (day: string, days: number): string | null => {
+  const time = Date.parse(`${day}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(time)) return null;
+  return new Date(time + days * 86_400_000).toISOString().slice(0, 10);
+};
+
+/** Never drops a row that `matchesFilters` would keep. */
+const conditions = (f: TradeFilters): SQL | undefined => {
+  const day = sql`coalesce(${trades.closedAt}, ${trades.openedAt})`;
+  // a stored value that does not start like an ISO date is left to JavaScript
+  const unusual = sql`${day} not glob '[0-9][0-9][0-9][0-9]-*'`;
+  const from = f.from ? shiftDay(f.from, -2) : null;
+  const to = f.to ? shiftDay(f.to, 3) : null;
+  return and(
+    f.accounts && csv(f.accounts).length
+      ? inArray(trades.accountId, csv(f.accounts))
+      : f.accounts
+        ? sql`0`
+        : undefined,
+    f.playbookId ? eq(trades.playbookId, f.playbookId) : undefined,
+    f.direction ? eq(trades.direction, f.direction as "long" | "short") : undefined,
+    f.assetClass ? eq(trades.assetClass, f.assetClass) : undefined,
+    f.symbol ? inArray(trades.symbol, symbolsMatching(f.symbol)) : undefined,
+    f.excludeSymbol ? notInArray(trades.symbol, symbolsMatching(f.excludeSymbol)) : undefined,
+    f.status === "open" ? eq(trades.status, "open") : undefined,
+    f.status && f.status !== "open" ? ne(trades.status, "open") : undefined,
+    f.reviewed === "yes"
+      ? isNotNull(trades.reviewedAt)
+      : f.reviewed
+        ? isNull(trades.reviewedAt)
+        : undefined,
+    from ? sql`(${day} >= ${from} or ${unusual})` : undefined,
+    to ? sql`(${day} < ${to} or ${unusual})` : undefined,
+    ...csv(f.tag ?? "").map(
+      (tag) =>
+        sql`exists (select 1 from json_each(case when json_valid(${trades.tagsJson}) then ${trades.tagsJson} else '[]' end) where value = ${tag})`,
+    ),
+  );
+};
+
 /**
- * Narrow indexed identity fields before decoding rows. The core predicate
- * remains authoritative for timezone, risk and breakeven semantics.
+ * Order of equal open times, spelled out so pages are stable: by account when narrowed to accounts
+ * (the order the account index gave), otherwise by insertion.
+ */
+const order = (f: TradeFilters) => [
+  asc(trades.openedAt),
+  ...(f.accounts ? [asc(trades.accountId)] : []),
+  sql`${trades}.rowid`,
+];
+
+const merged = (filters: TradeFilters): TradeFilters => ({
+  ...filters,
+  accounts: filters.accounts ?? filters.accountIds?.join(","),
+});
+
+const decode = (all: TradeRow[]) => {
+  const config = context();
+  return all.map((row) => ({ row, trade: rowToTrade(row, config) }));
+};
+
+const split = (pairs: ReturnType<typeof decode>) => ({
+  rows: pairs.map(({ row, trade }) => ({ ...row, status: trade.status })),
+  trades: pairs.map((p) => p.trade),
+});
+
+/**
+ * SQL narrows the rows before they are decoded. The core predicate remains authoritative for
+ * timezone, risk and breakeven semantics.
  */
 export const queryTrades = (
   filters: TradeFilters = {},
 ): { rows: TradeRow[]; trades: AnnotatedTrade[] } => {
-  const effective = { ...filters, accounts: filters.accounts ?? filters.accountIds?.join(",") };
-  const accountIds = effective.accounts
-    ?.split(",")
-    .map((id) => id.trim())
-    .filter(Boolean);
+  const effective = merged(filters);
   const all = db
     .select()
     .from(trades)
-    .where(
-      and(
-        accountIds?.length ? inArray(trades.accountId, accountIds) : undefined,
-        effective.playbookId ? eq(trades.playbookId, effective.playbookId) : undefined,
-        effective.direction
-          ? eq(trades.direction, effective.direction as "long" | "short")
-          : undefined,
-        effective.assetClass ? eq(trades.assetClass, effective.assetClass) : undefined,
-      ),
-    )
-    .orderBy(asc(trades.openedAt))
+    .where(conditions(effective))
+    .orderBy(...order(effective))
     .all();
   const timeZone = getTimeZone();
-  const config = context();
-  const pairs = all
-    .map((row) => ({ row, trade: rowToTrade(row, config) }))
-    .filter(({ trade }) => matchesFilters(trade, effective, timeZone));
-  return {
-    rows: pairs.map(({ row, trade }) => ({ ...row, status: trade.status })),
-    trades: pairs.map((p) => p.trade),
-  };
+  return split(decode(all).filter(({ trade }) => matchesFilters(trade, effective, timeZone)));
+};
+
+/** One page of `queryTrades` plus the number of matches; reads only the page when SQL can. */
+export const queryTradePage = (
+  filters: TradeFilters,
+  limit: number,
+  offset: number,
+): { rows: TradeRow[]; trades: AnnotatedTrade[]; total: number } => {
+  const effective = merged(filters);
+  if (!isExact(effective)) {
+    const all = queryTrades(effective);
+    return {
+      rows: all.rows.slice(offset, offset + limit),
+      trades: all.trades.slice(offset, offset + limit),
+      total: all.rows.length,
+    };
+  }
+  const where = conditions(effective);
+  const page = db
+    .select()
+    .from(trades)
+    .where(where)
+    .orderBy(...order(effective))
+    .limit(limit)
+    .offset(offset)
+    .all();
+  const total = db.select({ n: count() }).from(trades).where(where).get()!.n;
+  return { ...split(decode(page)), total };
 };
 
 export const getTradeByKey = (key: string): TradeRow | undefined =>
