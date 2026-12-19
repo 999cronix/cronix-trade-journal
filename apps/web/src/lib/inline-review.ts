@@ -53,6 +53,7 @@ export const MISTAKE_TAGS = [
   "Revenge",
   "Chased",
   "Needed approval",
+  "Held past target",
 ] as const;
 
 /** A trade executed to plan has no mistake, even when it lost: "log it and move on". */

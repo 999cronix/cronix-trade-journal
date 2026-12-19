@@ -26,7 +26,7 @@ describe("parseExtraction", () => {
 
   it("drops emotions outside the list and unreadable answers", () => {
     expect(
-      parseExtraction(JSON.stringify({ emotion: { value: "Euphoric", quote: "Hatte FOMO" } }), note)
+      parseExtraction(JSON.stringify({ emotion: { value: "Ecstatic", quote: "Hatte FOMO" } }), note)
         .emotion,
     ).toBeNull();
     expect(parseExtraction("sorry, I cannot", note)).toEqual({

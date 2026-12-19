@@ -212,7 +212,8 @@ export const coreLenses = (horizon: "daily" | "weekly"): Lens[] =>
 
 export const NOTE_PLACEHOLDER: Record<string, string> = {
   "Key S/R": "Who is trapped here, and where do they exit? (032 p. 5)",
-  FVG: "Who is trapped here, and where do they exit? (032 p. 5)",
+  FVG: "Fresh or already tapped? Who is trapped here, and where do they exit? (032 p. 5, 036 p. 4)",
+  "Gann quarters": "0.75 supply = aim for shorts; wait for 0.25 range low for longs (036 p. 2)",
 };
 
 const validConfluence = (c: unknown): c is Confluence =>
@@ -278,6 +279,12 @@ export const LEVEL_LABELS = [
   "Range high",
   "Sweep low",
   "Pivot high",
+  "nPOC",
+  "Flat bottom",
+  "Flat top",
+  "Gann 0.75",
+  "Gann 0.5",
+  "Gann 0.25",
 ];
 
 export const validLevels = (v: unknown): v is PlanLevel[] =>

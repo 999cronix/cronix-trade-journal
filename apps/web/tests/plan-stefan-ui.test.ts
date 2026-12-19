@@ -102,7 +102,9 @@ it("WB-10: only Key S/R and FVG ask who is trapped; old text stays readable", ()
   const placeholders = (name: string) =>
     (host.querySelector(`input[aria-label="${name} note"]`) as HTMLInputElement).placeholder;
   expect(placeholders("Key S/R")).toBe("Who is trapped here, and where do they exit? (032 p. 5)");
-  expect(placeholders("FVG")).toBe("Who is trapped here, and where do they exit? (032 p. 5)");
+  expect(placeholders("FVG")).toBe(
+    "Fresh or already tapped? Who is trapped here, and where do they exit? (032 p. 5, 036 p. 4)",
+  );
   expect(placeholders("Fibs")).toBe("Note (optional)");
 });
 

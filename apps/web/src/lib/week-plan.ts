@@ -50,6 +50,9 @@ function hasMonthEnd(weekStart: string): boolean {
     const day = new Date(monday + i * DAY_MS);
     const next = new Date(monday + (i === 4 ? 7 : i + 1) * DAY_MS);
     if (day.getUTCMonth() !== next.getUTCMonth()) return true;
+    // the raid of the previous month often comes on the 2nd to 4th (036 p. 7)
+    const dom = day.getUTCDate();
+    if (dom >= 2 && dom <= 4) return true;
   }
   return false;
 }
@@ -82,7 +85,9 @@ const HINTS: Partial<Record<WeekTypeId, string[]>> = {
   fomc: [
     "Weekly candle closing on FOMC is unreliable: breakouts count next week after confirmation",
   ],
-  month_end: ["Wait for the monthly close; setups after a raid of the previous month's high/low"],
+  month_end: [
+    "No bottom or top is confirmed until a proper Weekly and Monthly close; watch for the post-close pWH / pMH raid on the 2nd, 3rd or 4th of the new month (036 p. 7).",
+  ],
   summer_chop: [
     "Summer / low-liquidity PA (Stefan's rule, 031 p. 4): Expect counterintuitive volatility designed to manipulate in time and emotion. Demand extremes, cut frequency, and take partials early.",
   ],

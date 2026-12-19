@@ -52,6 +52,9 @@ export const EMOTIONS = [
   "FOMO",
   "Frustrated",
   "Tired",
+  "Euphoric",
+  "Bored",
+  "Wanting it back",
 ];
 
 export const TIMEFRAMES = ["1m", "5m", "15m", "1h", "4h", "D"];

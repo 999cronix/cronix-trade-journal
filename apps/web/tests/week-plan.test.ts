@@ -54,7 +54,7 @@ describe("weekHints", () => {
   it("carries the FOMC, month-end and summer texts", () => {
     const all = weekHints(["fomc", "month_end", "summer_chop"]).map((h) => h.text);
     expect(all.join(" ")).toContain("Weekly candle closing on FOMC is unreliable");
-    expect(all.join(" ")).toContain("Wait for the monthly close");
+    expect(all.join(" ")).toContain("proper Weekly and Monthly close");
     expect(all.join(" ")).toContain("Summer / low-liquidity");
   });
 });
