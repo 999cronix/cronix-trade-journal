@@ -212,6 +212,9 @@ function Notebook() {
             <div className="relative">
               <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
+                type="search"
+                spellCheck={false}
+                aria-label="Search notes"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search notes"

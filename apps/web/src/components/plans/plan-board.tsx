@@ -95,6 +95,8 @@ export function PlanBoard({
         <div className="relative w-full max-w-md">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <input
+            type="search"
+            spellCheck={false}
             aria-label="Search plans"
             placeholder="Search symbol, setup, confluence, scenario…"
             value={query}

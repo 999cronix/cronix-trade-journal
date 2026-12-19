@@ -834,6 +834,8 @@ export function PropFirmTracker() {
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-3">
                   <Input
+                    type="search"
+                    spellCheck={false}
                     aria-label="Search prop records"
                     className="max-w-sm"
                     placeholder="Search firm, account, reference or status"

@@ -119,6 +119,8 @@ function Missed() {
         </p>
         <div className="flex flex-wrap items-center gap-4">
           <input
+            type="search"
+            spellCheck={false}
             aria-label="Search missed trades"
             className={`${fieldClass} max-w-sm`}
             placeholder="Search symbol or notes"

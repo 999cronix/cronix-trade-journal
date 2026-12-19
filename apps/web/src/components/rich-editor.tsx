@@ -290,6 +290,8 @@ export function RichEditor({
       {linkOpen && !preview && (
         <div className="space-y-2 rounded-md border p-2">
           <input
+            type="search"
+            spellCheck={false}
             aria-label="Find trade by symbol, date or account"
             placeholder="Search symbol, date or account"
             className={fieldClass}
