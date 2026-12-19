@@ -17,6 +17,7 @@ import { useRulebook } from "@/lib/use-rulebook";
 import { weekRiskInput } from "@/lib/week-plan";
 import { useWeekPlan } from "./week-type";
 import { cn } from "@/lib/utils";
+import { useRedact } from "@/lib/use-money";
 
 interface CheckInput {
   symbol: string;
@@ -89,6 +90,7 @@ export function RuleChecks({
   /** Called with the dollar risk for a 50/50 split with an open correlated position. */
   onSplit?: (riskUsd: number) => void;
 }) {
+  const redact = useRedact();
   const r = useRiskCheck(input);
   const [text, setText] = useState(input.override);
   if (!r) return null;
@@ -103,7 +105,7 @@ export function RuleChecks({
           role={check.level === "over" ? "alert" : "status"}
           className={check.level === "over" ? "text-danger-text" : "text-warn-text"}
         >
-          {check.message}.{" "}
+          {redact(check.message)}.{" "}
           {check.level === "over" &&
             (check.blocked
               ? "Execute is locked until the size drops or you write a reason."

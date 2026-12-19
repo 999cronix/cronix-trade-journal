@@ -3,12 +3,14 @@ import type { ReactNode } from "react";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import type { ContractSpec, Direction, OrderType } from "@/lib/backtest";
 import { EMOTIONS } from "@/lib/trade-plan";
-import { cn, fmtMoney } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge, Field, fmtPx, PanelCard, Row } from "./panel-parts";
 import type { LastTrade, Pending, Pos } from "./types";
+import { useMoney } from "@/lib/use-money";
+import { useRedact } from "@/lib/use-money";
 
 export const orderLabel = (dir: Direction, type: OrderType) =>
   `${dir === "LONG" ? "Buy" : "Sell"} ${type === "limit" ? "Limit" : type === "stop" ? "Stop" : "Market"}`;
@@ -58,6 +60,8 @@ export function LastTradeReview({
   /** continue without a review */
   onSkip: () => void;
 }) {
+  const redact = useRedact();
+  const money = useMoney();
   return (
     <div className="space-y-3 p-3">
       <div className="flex items-center justify-between">
@@ -73,7 +77,7 @@ export function LastTradeReview({
             last.pnl > 0 ? "text-profit" : last.pnl < 0 ? "text-loss-text" : "",
           )}
         >
-          {fmtMoney(last.pnl)}
+          {money(last.pnl)}
         </span>
         <span className="font-mono text-body tabular-nums text-muted-foreground">
           {last.r >= 0 ? "+" : ""}
@@ -112,7 +116,7 @@ export function LastTradeReview({
                     move >= 0 ? "text-profit" : "text-loss-text",
                   )}
                 >
-                  {fmtMoney(move)}
+                  {money(move)}
                 </span>
               </li>
             );
@@ -222,7 +226,7 @@ export function LastTradeReview({
           </button>
           {critique && (
             <div className="space-y-1 rounded-md bg-muted p-2 text-meta">
-              <p className="whitespace-pre-wrap leading-relaxed">{critique.text}</p>
+              <p className="whitespace-pre-wrap leading-relaxed">{redact(critique.text)}</p>
               {critique.sources.length > 0 && (
                 <p className="text-meta text-muted-foreground">
                   Wissensbasis: {critique.sources.map((s) => s.title).join(" · ")}
@@ -259,6 +263,7 @@ export function PendingOrderPanel({
   ladder: ReactNode;
   onCancel: () => void;
 }) {
+  const money = useMoney();
   return (
     <div className="space-y-3 px-3 pb-3">
       <PanelCard>
@@ -306,7 +311,7 @@ export function PendingOrderPanel({
         {ladder}
         <Row
           label="Risiko"
-          value={fmtMoney(-Math.abs(o.price - o.sl) * spec.pointValue * o.contracts)}
+          value={money(-Math.abs(o.price - o.sl) * spec.pointValue * o.contracts)}
         />
       </PanelCard>
       <p className="text-meta text-muted-foreground">
@@ -346,6 +351,7 @@ export function OpenPositionPanel({
   onWiden: (delta: 1 | -1) => void;
   onCloseNow: () => void;
 }) {
+  const money = useMoney();
   return (
     <div className="space-y-3 px-3 pb-3">
       <PanelCard>
@@ -373,7 +379,7 @@ export function OpenPositionPanel({
               openUsd > 0 ? "text-profit" : openUsd < 0 ? "text-loss-text" : "",
             )}
           >
-            {fmtMoney(openUsd)}
+            {money(openUsd)}
           </span>
           <span
             className={cn(

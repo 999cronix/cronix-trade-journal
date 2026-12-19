@@ -182,10 +182,12 @@ export function registerPositionBox(kc: typeof import("klinecharts")) {
       const alpha = pending ? 0.5 : 1;
       const { profit, loss, brand, text } = palette;
       const money = (v: number) =>
-        `${v < 0 ? "−" : "+"}$${Math.abs(v).toLocaleString("en-US", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })}`;
+        x.hideMoney
+          ? "••••"
+          : `${v < 0 ? "−" : "+"}$${Math.abs(v).toLocaleString("en-US", {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })}`;
       const atBE = Math.abs(slV - entry) < entry * 1e-5;
 
       // geometry — the box starts on the entry candle and spans `candles` bars

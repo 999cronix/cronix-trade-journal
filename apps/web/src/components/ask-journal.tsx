@@ -11,6 +11,7 @@ import { MentorSources } from "./mentor-sources";
 import { useFilters } from "./filter-bar";
 import { useAiRequest, type AiScope } from "@/lib/use-ai-request";
 import type { AnalysisFilters } from "@cronix/journal-core";
+import { useRedact } from "@/lib/use-money";
 
 const SUGGESTIONS = [
   "What's my most expensive mistake?",
@@ -25,6 +26,7 @@ export function AskJournal() {
 }
 
 function ScopedAskJournal({ filters, timeZone }: { filters: AnalysisFilters; timeZone: string }) {
+  const redact = useRedact();
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<{
     answer: string;
@@ -115,7 +117,7 @@ function ScopedAskJournal({ filters, timeZone }: { filters: AnalysisFilters; tim
         {answer && (
           <div className="space-y-2 pt-1">
             <p className="text-meta text-muted-foreground">{answer.scope.label}</p>
-            <p className="max-w-[68ch] whitespace-pre-wrap text-read">{answer.answer}</p>
+            <p className="max-w-[68ch] whitespace-pre-wrap text-read">{redact(answer.answer)}</p>
             <MentorSources sources={answer.sources} />
             {answer.cachedAt && (
               <div className="flex items-center gap-2 text-meta text-muted-foreground">

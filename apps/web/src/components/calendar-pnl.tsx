@@ -99,13 +99,14 @@ function CalendarWeekRow({
         if (!day) return <div key={dayIndex} className="journal-calendar-day rounded-md" />;
         const traded = day.trades > 0;
         const intensity = traded ? 0.1 + 0.38 * (Math.abs(day.netPnl) / maxAbs) : 0;
-        const performance = !monetary
-          ? "neutral"
-          : day.netPnl > 0
-            ? "profit"
-            : day.netPnl < 0
-              ? "loss"
-              : "neutral";
+        const performance =
+          !monetary || privacy
+            ? "neutral"
+            : day.netPnl > 0
+              ? "profit"
+              : day.netPnl < 0
+                ? "loss"
+                : "neutral";
         return (
           <HoverHint
             key={day.date}
@@ -122,7 +123,7 @@ function CalendarWeekRow({
               )}
               data-performance={performance}
               style={
-                traded && monetary
+                traded && monetary && !privacy
                   ? {
                       backgroundColor: `color-mix(in oklab, ${
                         performance === "profit"

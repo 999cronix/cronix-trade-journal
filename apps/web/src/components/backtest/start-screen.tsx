@@ -4,11 +4,12 @@ import { useConfirm } from "@/components/ui/use-confirm";
 import { useState } from "react";
 import { ArrowRight, Check, Copy, Pencil, Play, Shuffle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cn, fmtMoney, pnlClass } from "@/lib/utils";
+import { cn, pnlClass } from "@/lib/utils";
 import { postJson, useApi } from "@/lib/use-api";
 import { hypothesisNotes, scenarioLabel, SCENARIOS } from "@/lib/backtest-practice";
 import { removeDrawings } from "./drawings";
 import type { BacktestSessionSummary } from "./types";
+import { useMoney } from "@/lib/use-money";
 
 const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
@@ -44,6 +45,7 @@ export function StartScreen({
   onOpen: (id: string) => void;
   onChanged: () => void;
 }) {
+  const money = useMoney();
   const [market, setMarket] = useState<(typeof MARKETS)[number]>(MARKETS[0]);
   const { data: range } = useApi<{ from: number; to: number }>(
     `/api/replay?symbol=${market.symbol}`,
@@ -363,7 +365,7 @@ export function StartScreen({
                       <div className="text-meta text-muted-foreground">
                         {s.trades} Trades ·{" "}
                         <span className={cn("font-mono", pnlClass(s.netPnl))}>
-                          {fmtMoney(s.netPnl)}
+                          {money(s.netPnl)}
                         </span>
                         {s.cursorAt
                           ? ` · bei ${new Date(s.cursorAt).toLocaleDateString("de-DE")}`

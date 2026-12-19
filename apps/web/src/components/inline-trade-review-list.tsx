@@ -24,6 +24,7 @@ import { postJson, useApi } from "@/lib/use-api";
 import { EMOTIONS } from "@/lib/trade-plan";
 import { tradePath } from "@/lib/trade-links";
 import { cn, fmtNumber } from "@/lib/utils";
+import { useRedact } from "@/lib/use-money";
 
 /** The columns of a trade row this review reads and writes. */
 export interface ReviewTrade {
@@ -116,6 +117,7 @@ export function LeakCheck({
   plan: PlanLevelsLite | undefined;
   trade: Pick<ReviewTrade, "avgEntry" | "stopLoss" | "quantity">;
 }) {
+  const redact = useRedact();
   if (!plan) return null;
   const { leaks, hasLeak } = computePlanVsActualLeak(plan, {
     avgEntry: trade.avgEntry,
@@ -134,7 +136,7 @@ export function LeakCheck({
           {leaks.map((l) => (
             <li key={l.kind} className="flex items-center gap-1">
               <TriangleAlert aria-hidden="true" className="size-3 shrink-0" />
-              Leak: {l.message}
+              Leak: {redact(l.message)}
             </li>
           ))}
         </ul>

@@ -2,7 +2,7 @@
 
 import type { ImportReview, ImportReviewOptions } from "@/lib/import-review";
 import { Button } from "@/components/ui/button";
-import { fmtMoney } from "@/lib/utils";
+import { useMoney, useRedact } from "@/lib/use-money";
 
 export function ImportReconciliation({
   review,
@@ -17,6 +17,8 @@ export function ImportReconciliation({
   onReview: () => void;
   busy: boolean;
 }) {
+  const money = useMoney();
+  const redact = useRedact();
   return (
     <div className="space-y-3 border-t pt-3">
       <p className="text-body">Review NinjaTrader import</p>
@@ -77,8 +79,8 @@ export function ImportReconciliation({
                 {review.totals.closedTrades} closed trades · {review.totals.openTrades} open trades
               </p>
               <p>
-                Closed-trade net P&amp;L: {fmtMoney(review.totals.netPnl, review.currency)} · Fees:{" "}
-                {fmtMoney(review.totals.fees, review.currency)}
+                Closed-trade net P&amp;L: {money(review.totals.netPnl, review.currency)} · Fees:{" "}
+                {money(review.totals.fees, review.currency)}
               </p>
             </div>
           )}
@@ -103,8 +105,8 @@ export function ImportReconciliation({
               {review.corrections.slice(0, 10).map((correction, index) => (
                 <p key={index} className="text-meta">
                   {correction.symbol} · {correction.executedAt}: commission{" "}
-                  {fmtMoney(correction.oldFee, review.currency)} →{" "}
-                  {fmtMoney(correction.newFee, review.currency)}
+                  {money(correction.oldFee, review.currency)} →{" "}
+                  {money(correction.newFee, review.currency)}
                 </p>
               ))}
               {review.corrections.length > 10 && (
@@ -130,12 +132,12 @@ export function ImportReconciliation({
           )}
           {review.warnings.map((message) => (
             <p key={message} className="text-meta text-muted-foreground">
-              {message}
+              {redact(message)}
             </p>
           ))}
           {review.conflicts.map((message) => (
             <p key={message} role="alert" className="text-meta text-loss-text">
-              {message}
+              {redact(message)}
             </p>
           ))}
         </>

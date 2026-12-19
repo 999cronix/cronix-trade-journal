@@ -4,9 +4,10 @@ import { useMemo, useState } from "react";
 import { Dices, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { monteCarlo, runChallenge, type Challenge } from "@/lib/prop-challenge";
-import { cn, fmtMoney } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { postJson } from "@/lib/use-api";
 import type { BacktestSession, BacktestTrade } from "./types";
+import { useMoney } from "@/lib/use-money";
 
 /** Common evaluation sizes as a starting point; check your firm's current rules. */
 const EXAMPLES: { label: string; c: Challenge }[] = [
@@ -19,7 +20,6 @@ const dayOf = (ms: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 const pct = (n: number | null) => (n === null ? "–" : `${Math.round(n * 100)}%`);
-const money = (n: number) => fmtMoney(n);
 
 /** Strategy report → Prop-Challenge: the session's trades run against evaluation rules. */
 export function ChallengePanel({
@@ -31,6 +31,7 @@ export function ChallengePanel({
   trades: BacktestTrade[];
   onSaved: () => void;
 }) {
+  const money = useMoney();
   const saved: Challenge | null = session.challengeJson ? JSON.parse(session.challengeJson) : null;
   const [draft, setDraft] = useState<Record<keyof Challenge, string | boolean>>(() => ({
     target: String(saved?.target ?? ""),

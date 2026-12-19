@@ -22,6 +22,7 @@ import {
 import { addAfterRCheck } from "@/lib/plan-validator";
 import { fmtNumber } from "@/lib/utils";
 import { YesNo } from "./yes-no";
+import { usePrivacy } from "@/components/privacy";
 
 const num = (raw: string) => {
   const n = Number(raw.trim().replace(",", "."));
@@ -63,6 +64,7 @@ export function AddCheck({
   onClose: () => void;
   onLog: (entry: AddCheckEntry) => Promise<void>;
 }) {
+  const hidden = usePrivacy();
   const [answers, setAnswers] = useState<AddAnswers>({});
   const [price, setPrice] = useState("");
   const [size, setSize] = useState("");
@@ -204,11 +206,13 @@ export function AddCheck({
                   {q.id === "worst-case" && worst && (
                     <p className="font-mono text-meta tabular-nums text-muted-foreground">
                       New worst case: {sign}
-                      {fmtNumber(Math.max(worst.riskUsd, 0), 2)}
+                      {perPoint !== null && hidden
+                        ? "••••"
+                        : fmtNumber(Math.max(worst.riskUsd, 0), 2)}
                       {unit}
                       {originalRisk !== null &&
                         perPoint !== null &&
-                        ` (planned $${fmtNumber(originalRisk, 2)})`}
+                        ` (planned ${hidden ? "••••" : `$${fmtNumber(originalRisk, 2)}`})`}
                     </p>
                   )}
                   {q.id === "worst-case" && worst?.overOriginal && (

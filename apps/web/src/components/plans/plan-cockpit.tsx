@@ -13,7 +13,7 @@ import { useRulebook } from "@/lib/use-rulebook";
 import { RuleBanners } from "@/components/rule-banners";
 import { useDayGate } from "@/components/day-gate";
 import { PLAN_STATUS_LABEL, planMetrics, pointValue } from "@/lib/trade-plan";
-import { cn, fmtMoney, fmtNumber } from "@/lib/utils";
+import { cn, fmtNumber } from "@/lib/utils";
 import { postJson } from "@/lib/use-api";
 import { toChips } from "./chips-input";
 import { DirectionBadge } from "./direction-badge";
@@ -27,6 +27,7 @@ import { STATUS_STYLE } from "./status";
 import { StatusIcon } from "./status-icon";
 import { StefanSheet } from "./stefan-plan-fields";
 import type { LinkableTrade, TradePlan } from "./types";
+import { useMoney } from "@/lib/use-money";
 
 /**
  * A finished plan as a one-page sheet to read while trading. Draft plans only offer editing;
@@ -50,6 +51,7 @@ export function PlanCockpit({
   onEdit: () => void;
   onBack: () => void;
 }) {
+  const money = useMoney();
   const [executing, setExecuting] = useState(false);
   const [outcome, setOutcome] = useState<OutcomeStatus | null>(null);
   const [error, setError] = useState("");
@@ -207,7 +209,7 @@ export function PlanCockpit({
             <Field
               label="$ risk"
               tone="text-loss-text"
-              value={summary.riskUsd === null ? null : fmtMoney(-summary.riskUsd)}
+              value={summary.riskUsd === null ? null : money(-summary.riskUsd)}
             />
             <Field
               label="R:R"
@@ -237,7 +239,7 @@ export function PlanCockpit({
                     <span className="font-sans text-meta text-profit-text">{targetLabel(i)}</span>
                     <span>{String(t.price)}</span>
                     <span>{m.rr === null ? "–" : `${fmtNumber(m.rr, 2)}R`}</span>
-                    <span>{m.rewardUsd === null ? "–" : fmtMoney(m.rewardUsd)}</span>
+                    <span>{m.rewardUsd === null ? "–" : money(m.rewardUsd)}</span>
                     <span className="text-meta text-muted-foreground">
                       {t.closePct !== undefined ? `${t.closePct}%` : ""}
                     </span>
@@ -360,7 +362,7 @@ export function PlanCockpit({
                   {new Date(c.at).toLocaleString()}
                 </span>{" "}
                 {c.kind === "add" ? "Add" : "Partial"}: {c.allowed ? "allowed" : "held"}
-                {c.newRiskUsd != null && ` · worst case $${fmtNumber(c.newRiskUsd, 2)}`}
+                {c.newRiskUsd != null && ` · worst case ${money(c.newRiskUsd).replace("+", "")}`}
               </li>
             ))}
           </ul>

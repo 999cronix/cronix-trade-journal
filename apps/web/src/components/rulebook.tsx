@@ -28,6 +28,8 @@ import {
 import { postJson } from "@/lib/use-api";
 import { useRulebook } from "@/lib/use-rulebook";
 import { cn } from "@/lib/utils";
+import { useRedact } from "@/lib/use-money";
+import { MonetaryField, usePrivacy } from "@/components/privacy";
 
 const NAV = [
   ["WB-01", "Risk cap"],
@@ -125,7 +127,9 @@ function NumField({
   nullable = false,
   step = "any",
   placeholder,
+  sensitive = false,
 }: {
+  sensitive?: boolean;
   label: string;
   value: number | null;
   onChange: (v: number | null) => void;
@@ -143,29 +147,32 @@ function NumField({
   return (
     <label className="grid gap-1 text-meta text-muted-foreground">
       {label}
-      <Input
-        inputMode="decimal"
-        step={step}
-        value={text}
-        placeholder={placeholder ?? (nullable ? "off" : "")}
-        className="w-28 font-mono tabular-nums text-foreground"
-        onChange={(e) => {
-          setText(e.target.value);
-          const v = e.target.value.trim();
-          if (v === "") {
-            if (nullable) onChange(null);
-            return;
-          }
-          const n = Number(v.replace(",", "."));
-          if (Number.isFinite(n)) onChange(n);
-        }}
-      />
+      <MonetaryField sensitive={sensitive}>
+        <Input
+          inputMode="decimal"
+          step={step}
+          value={text}
+          placeholder={placeholder ?? (nullable ? "off" : "")}
+          className="w-28 font-mono tabular-nums text-foreground"
+          onChange={(e) => {
+            setText(e.target.value);
+            const v = e.target.value.trim();
+            if (v === "") {
+              if (nullable) onChange(null);
+              return;
+            }
+            const n = Number(v.replace(",", "."));
+            if (Number.isFinite(n)) onChange(n);
+          }}
+        />
+      </MonetaryField>
     </label>
   );
 }
 
 /** The rulebook page: every standing rule in one place; other pages link to the anchors. */
 export function Rulebook() {
+  const redact = useRedact();
   const { data, refresh } = useRulebook(null);
   const [draft, setDraft] = useState<RulebookData | null>(null);
   const [error, setError] = useState("");
@@ -544,6 +551,7 @@ export function Rulebook() {
             />
             <NumField
               label="Daily loss limit $"
+              sensitive
               value={draft.dailyLoss}
               nullable
               onChange={(dailyLoss) => set({ dailyLoss })}
@@ -573,8 +581,10 @@ export function Rulebook() {
             />
           </Row>
           <p className="text-body text-muted-foreground">
-            {status.window.active ? status.window.message : "No size-reduction window active."}
-            {status.bigWeek && ` ${status.bigWeek}.`}
+            {status.window.active
+              ? redact(status.window.message)
+              : "No size-reduction window active."}
+            {status.bigWeek && ` ${redact(status.bigWeek)}.`}
           </p>
         </Block>
         <Block
@@ -762,6 +772,8 @@ function RaiseDialog({
   onCancel: () => void;
   onConfirm: (reason: string) => Promise<void>;
 }) {
+  const hidden = usePrivacy();
+  const redact = useRedact();
   const [reason, setReason] = useState("");
   const [left, setLeft] = useState(WAIT_SECONDS);
   const [busy, setBusy] = useState(false);
@@ -786,7 +798,7 @@ function RaiseDialog({
               Months with data: {status.raise.months} / {rb.raiseGate.months}
             </li>
             <li className={status.raise.netPnl <= 0 ? "text-danger-text" : ""}>
-              Net P&amp;L: {Math.round(status.raise.netPnl)}
+              Net P&amp;L: {hidden ? "••••" : Math.round(status.raise.netPnl)}
             </li>
             <li>
               Plans followed:{" "}
@@ -831,7 +843,7 @@ function RaiseDialog({
             )}
           </section>
           <p role="status" className={cn("text-body", r.red && "text-danger-text")}>
-            {r.message}
+            {redact(r.message)}
           </p>
           {r.notes.map((n) => (
             <p key={n} className="text-meta text-muted-foreground">

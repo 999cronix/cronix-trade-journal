@@ -15,7 +15,7 @@ import {
   pointValue,
   TIMEFRAMES,
 } from "@/lib/trade-plan";
-import { cn, fmtMoney, fmtNumber, parseDecimal, pnlClass } from "@/lib/utils";
+import { cn, fmtNumber, parseDecimal, pnlClass } from "@/lib/utils";
 import { postJson } from "@/lib/use-api";
 import { ExecuteFlow } from "./execute-flow";
 import { OutcomeDialog, type OutcomeStatus } from "./outcome-dialog";
@@ -58,6 +58,8 @@ import {
 import { useMarketRules } from "./market-rule-hints";
 import { assetFor } from "@/lib/outlook-assets";
 import type { LinkableTrade, Playbook, TradePlan } from "./types";
+import { useMoney } from "@/lib/use-money";
+import { MonetaryField } from "@/components/privacy";
 
 const SETUP_TYPES = [
   { value: "stefan-1", label: "Stefan 1" },
@@ -105,6 +107,7 @@ export function PlanEditor({
   onFinished: () => void;
   onDeleted: () => void;
 }) {
+  const money = useMoney();
   const [draft, setDraft] = useState(() => toDraft(plan));
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -509,6 +512,7 @@ export function PlanEditor({
               label="Risk $"
               value={draft.riskAmount}
               placeholder={autoRisk === null ? "" : `${Math.round(autoRisk)}`}
+              sensitive
               onChange={(riskAmount) => set({ riskAmount })}
             />
           </div>
@@ -563,12 +567,12 @@ export function PlanEditor({
               <Metric label="R:R" value={m.rr === null ? "–" : `${fmtNumber(m.rr, 2)}R`} strong />
               <Metric
                 label="Risk $"
-                value={m.riskUsd === null ? "–" : fmtMoney(-m.riskUsd)}
+                value={m.riskUsd === null ? "–" : money(-m.riskUsd)}
                 tone="text-loss-text"
               />
               <Metric
                 label="Reward $"
-                value={m.rewardUsd === null ? "–" : fmtMoney(m.rewardUsd)}
+                value={m.rewardUsd === null ? "–" : money(m.rewardUsd)}
                 tone="text-profit-text"
               />
             </div>
@@ -742,7 +746,7 @@ export function PlanEditor({
             <Row label="Stop" value={levels.stop} tone="text-loss-text" />
             <Row
               label="Risk"
-              value={m.riskUsd === null ? null : fmtMoney(m.riskUsd).replace("+", "")}
+              value={m.riskUsd === null ? null : money(m.riskUsd).replace("+", "")}
             />
             <Row label="Target" value={levels.target} tone="text-profit-text" />
           </dl>
@@ -836,7 +840,7 @@ export function PlanEditor({
                     bad={(actual.sizeDiff ?? 0) > 0}
                   />
                   <div className="flex items-center justify-between border-t pt-1.5 font-mono text-body font-semibold">
-                    <span className={pnlClass(trade.netPnl)}>{fmtMoney(trade.netPnl)}</span>
+                    <span className={pnlClass(trade.netPnl)}>{money(trade.netPnl)}</span>
                     {actual.r !== null && (
                       <span className={pnlClass(actual.r)}>
                         {actual.r > 0 ? "+" : ""}
@@ -960,6 +964,7 @@ function NumberField({
   tone,
   placeholder,
   invalid,
+  sensitive = false,
 }: {
   label: string;
   value: string;
@@ -967,20 +972,23 @@ function NumberField({
   tone?: string;
   placeholder?: string;
   invalid?: boolean;
+  sensitive?: boolean;
 }) {
   return (
     <Labeled label={label}>
-      <input
-        inputMode="decimal"
-        value={value}
-        placeholder={placeholder}
-        aria-invalid={invalid || undefined}
-        onChange={(e) => onChange(e.target.value)}
-        className={cn(
-          "h-9 w-full rounded-md border bg-background px-2 font-mono text-body tabular-nums aria-[invalid=true]:border-[var(--danger-text)]",
-          tone,
-        )}
-      />
+      <MonetaryField sensitive={sensitive}>
+        <input
+          inputMode="decimal"
+          value={value}
+          placeholder={placeholder}
+          aria-invalid={invalid || undefined}
+          onChange={(e) => onChange(e.target.value)}
+          className={cn(
+            "h-9 w-full rounded-md border bg-background px-2 font-mono text-body tabular-nums aria-[invalid=true]:border-[var(--danger-text)]",
+            tone,
+          )}
+        />
+      </MonetaryField>
     </Labeled>
   );
 }

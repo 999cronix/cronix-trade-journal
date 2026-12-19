@@ -27,7 +27,7 @@ import {
 import { Button } from "@/components/ui/button";
 import type { ReportSide, StrategyReport as Report } from "@/lib/backtest";
 import { computeBacktestMetrics, executionAssumptions } from "@/lib/backtest-engine";
-import { cn, fmtMoney, fmtPercent, fmtR, pnlClass } from "@/lib/utils";
+import { cn, fmtPercent, fmtR, pnlClass } from "@/lib/utils";
 import { postJson, useApi } from "@/lib/use-api";
 import {
   filterSortTrades,
@@ -37,6 +37,7 @@ import {
 } from "@/lib/backtest-practice";
 import { ChallengePanel } from "./challenge-panel";
 import type { BacktestSession, BacktestTrade } from "./types";
+import { useMoney } from "@/lib/use-money";
 
 const fmtTime = (ms: number) =>
   new Date(ms).toLocaleString("de-DE", {
@@ -80,6 +81,7 @@ export function StrategyReport({
   playbooks: { id: string; name: string }[];
   onChanged: () => void;
 }) {
+  const money = useMoney();
   const a = report.all;
   const expectancy = a.trades ? a.netPnl / a.trades : 0;
   const metrics = computeBacktestMetrics(trades, session.startBalance);
@@ -146,7 +148,7 @@ export function StrategyReport({
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           <Kpi
             label="Netto-P&L"
-            value={fmtMoney(a.netPnl)}
+            value={money(a.netPnl)}
             sub={fmtPercent(report.returnPct, 2)}
             tone={a.netPnl}
           />
@@ -155,13 +157,13 @@ export function StrategyReport({
           <Kpi label="Profit-Faktor" value={a.trades ? fmtPf(a.profitFactor) : "–"} />
           <Kpi
             label="Max. Drawdown"
-            value={fmtMoney(-report.maxDrawdown)}
+            value={money(-report.maxDrawdown)}
             sub={fmtPercent(report.maxDrawdownPct, 2)}
             tone={report.maxDrawdown ? -1 : 0}
           />
           <Kpi
             label="Erwartung / Trade"
-            value={fmtMoney(expectancy)}
+            value={money(expectancy)}
             sub={`Ø ${fmtR(a.avgR)}`}
             tone={expectancy}
           />
@@ -195,7 +197,7 @@ export function StrategyReport({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {PERFORMANCE_ROWS.map(([label, pick, money]) => (
+            {PERFORMANCE_ROWS.map(([label, pick, isMoney]) => (
               <TableRow key={label}>
                 <TableCell className="text-muted-foreground">{label}</TableCell>
                 {[report.all, report.long, report.short].map((s, i) => {
@@ -205,10 +207,10 @@ export function StrategyReport({
                       key={i}
                       className={cn(
                         "text-right font-mono tabular-nums",
-                        money && pnlClass(Number(v)),
+                        isMoney && pnlClass(Number(v)),
                       )}
                     >
-                      {typeof v === "number" && money ? fmtMoney(v) : v}
+                      {typeof v === "number" && isMoney ? money(v) : v}
                     </TableCell>
                   );
                 })}
@@ -307,6 +309,7 @@ function TradeList({
   playbooks: { id: string; name: string }[];
   onChanged: () => void;
 }) {
+  const money = useMoney();
   const [open, setOpen] = useState<string | null>(null);
   const [opts, setOpts] = useState<TradeListOptions>({ sort: "date", dir: "desc" });
   const { ask, dialog } = useConfirm();
@@ -487,7 +490,7 @@ function TradeList({
                   <TableCell
                     className={cn("text-right font-mono text-meta tabular-nums", pnlClass(t.pnl))}
                   >
-                    {fmtMoney(t.pnl)}
+                    {money(t.pnl)}
                   </TableCell>
                   <TableCell
                     className={cn("text-right font-mono text-meta tabular-nums", pnlClass(t.r))}
@@ -497,7 +500,7 @@ function TradeList({
                   <TableCell
                     className={cn("text-right font-mono text-meta tabular-nums", pnlClass(cum))}
                   >
-                    {fmtMoney(cum)}
+                    {money(cum)}
                   </TableCell>
                   <TableCell className="text-right font-mono text-meta tabular-nums text-muted-foreground">
                     {t.mfeR.toFixed(2)} / {t.maeR.toFixed(2)}
@@ -547,6 +550,7 @@ function TradeList({
 }
 
 function TradeDetail({ trade, onChanged }: { trade: BacktestTrade; onChanged: () => void }) {
+  const money = useMoney();
   const [shareError, setShareError] = useState("");
   const { data } = useApi<{ attachments: { id: string; name: string }[] }>(
     `/api/attachments?type=backtest-trade&id=${trade.id}`,
@@ -587,7 +591,7 @@ function TradeDetail({ trade, onChanged }: { trade: BacktestTrade; onChanged: ()
         </div>
         <div className="flex gap-2">
           <dt className="w-20 shrink-0 text-muted-foreground">Kosten</dt>
-          <dd className="font-mono">{fmtMoney(-trade.commission)}</dd>
+          <dd className="font-mono">{money(-trade.commission)}</dd>
         </div>
         {trade.playbookId && (
           <div className="flex flex-wrap items-center gap-2">

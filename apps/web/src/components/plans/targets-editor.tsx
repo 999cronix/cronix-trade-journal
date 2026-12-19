@@ -5,7 +5,8 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { planMetrics, type PlanLevels } from "@/lib/trade-plan";
 import { targetLabel, type PlanTarget } from "@/lib/plan-lists";
-import { cn, fmtMoney, fmtNumber, parseDecimal } from "@/lib/utils";
+import { cn, fmtNumber, parseDecimal } from "@/lib/utils";
+import { useMoney } from "@/lib/use-money";
 
 /** Numeric field that keeps what is being typed ("1.", empty) and reports only finite numbers. */
 export function NumInput({
@@ -59,6 +60,7 @@ export function TargetsEditor({
   plan: PlanLevels;
   perPoint: number | null;
 }) {
+  const money = useMoney();
   const update = (i: number, change: Partial<PlanTarget>) =>
     onChange(value.map((t, j) => (j === i ? { ...t, ...change } : t)));
   const move = (i: number, by: number) => {
@@ -146,7 +148,7 @@ export function TargetsEditor({
               ) : (
                 <>
                   R:R {m.rr === null ? "–" : `${fmtNumber(m.rr, 2)}R`} · reward{" "}
-                  {m.rewardUsd === null ? "–" : fmtMoney(m.rewardUsd)}
+                  {m.rewardUsd === null ? "–" : money(m.rewardUsd)}
                 </>
               )}
             </p>

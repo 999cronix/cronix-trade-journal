@@ -16,6 +16,7 @@ import {
   tightenRules,
   type ReflectionChoice,
 } from "@/lib/reflection";
+import { useRedact } from "@/lib/use-money";
 
 interface Entry {
   answer: string;
@@ -91,6 +92,7 @@ function Note({
 
 /** WB-26 and WB-43 b: three rotating questions with the week's facts, the leak, one action. */
 export function ReflectionCard() {
+  const redact = useRedact();
   const { data, error, entries, save, saveError } = useReflection();
   if (error)
     return (
@@ -129,7 +131,7 @@ export function ReflectionCard() {
                   }
                 >
                   {flagged && <TriangleAlert aria-hidden="true" className="size-3.5 shrink-0" />}
-                  {q.fact}
+                  {redact(q.fact)}
                   {flagged && " · the numbers say otherwise"}
                 </p>
               )}
@@ -200,7 +202,7 @@ export function ReflectionCard() {
           </div>
           {leak && (
             <p className="text-meta">
-              {leak.quote} {leak.fix}{" "}
+              {leak.quote} {redact(leak.fix)}{" "}
               {leak.link && (
                 <Link href={leak.link} className="underline">
                   See the size rule

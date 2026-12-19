@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { compareBacktestLive, sideStats } from "@/lib/backtest-vs-live";
 import { useApi } from "@/lib/use-api";
 import { cn, fmtNumber } from "@/lib/utils";
+import { useRedact } from "@/lib/use-money";
 
 type Result = ReturnType<typeof compareBacktestLive>;
 type Stats = ReturnType<typeof sideStats>;
@@ -15,6 +16,7 @@ const pf = (n: number | null) => (n === null ? "–" : fmtNumber(n, 2));
 
 /** Reports → Backtest vs live: the replay edge next to the real one, in R. */
 export function BacktestVsLive({ query }: { query: string }) {
+  const redact = useRedact();
   const { data, error } = useApi<Result>(`/api/backtest-vs-live?${query}`);
   if (error) return <p className="text-body text-danger-text">{error}</p>;
   if (!data) return <p className="text-body text-muted-foreground">Loading report…</p>;
@@ -26,7 +28,9 @@ export function BacktestVsLive({ query }: { query: string }) {
         : "bg-muted text-muted-foreground";
   return (
     <div className="space-y-4">
-      <p className={cn("rounded-lg border px-4 py-3 text-body", tone)}>{data.verdict.text}</p>
+      <p className={cn("rounded-lg border px-4 py-3 text-body", tone)}>
+        {redact(data.verdict.text)}
+      </p>
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-body">

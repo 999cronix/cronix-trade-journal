@@ -4,6 +4,7 @@ import { Check, Plus, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { splitTargets } from "@/lib/backtest";
 import { cn } from "@/lib/utils";
+import { usePrivacy } from "@/components/privacy";
 
 export interface LadderRow {
   price: string;
@@ -75,6 +76,7 @@ export function TargetLadder({
   onAdd: () => void;
   onPreset: (pcts: number[]) => void;
 }) {
+  const hidden = usePrivacy();
   const set = rows.filter((r) => r.price.trim());
   const pcts = set.map((r) => num(r.pct));
   const used = pcts.reduce((a, b) => a + b, 0);
@@ -234,7 +236,7 @@ export function TargetLadder({
                     {Math.abs(r).toFixed(1)}R · {qty} {unit}
                   </span>
                   <span className={cn(usd >= 0 ? "text-profit" : "text-loss-text")}>
-                    {usd >= 0 ? "+" : "−"}${Math.abs(usd).toFixed(2)}
+                    {hidden ? "••••" : `${usd >= 0 ? "+" : "−"}$${Math.abs(usd).toFixed(2)}`}
                   </span>
                 </div>
               )}

@@ -23,6 +23,7 @@ import { useRulebook } from "@/lib/use-rulebook";
 import { useUnsavedDraft } from "@/lib/use-unsaved-draft";
 import { MARKET_PHASES } from "@/lib/trade-plan";
 import { cn } from "@/lib/utils";
+import { MonetaryField } from "@/components/privacy";
 
 interface Routine {
   bias: string;
@@ -321,16 +322,18 @@ export function SessionRoutine({
               className="h-8 w-16"
             />
             <span className="ml-2 text-meta text-muted-foreground">Max risk today</span>
-            <Input
-              type="number"
-              min={0}
-              value={r.maxRisk ?? ""}
-              placeholder={rulebook?.rulebook.dailyLoss?.toString() ?? "none"}
-              onChange={(e) =>
-                set({ maxRisk: e.target.value === "" ? null : Number(e.target.value) })
-              }
-              className="h-8 w-24"
-            />
+            <MonetaryField>
+              <Input
+                type="number"
+                min={0}
+                value={r.maxRisk ?? ""}
+                placeholder={rulebook?.rulebook.dailyLoss?.toString() ?? "none"}
+                onChange={(e) =>
+                  set({ maxRisk: e.target.value === "" ? null : Number(e.target.value) })
+                }
+                className="h-8 w-24"
+              />
+            </MonetaryField>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-meta text-muted-foreground">Market</span>

@@ -6,6 +6,7 @@ import { OctagonAlert, TriangleAlert } from "lucide-react";
 import { fmtPct } from "@/lib/rulebook";
 import { useRulebook } from "@/lib/use-rulebook";
 import { cn } from "@/lib/utils";
+import { useRedact } from "@/lib/use-money";
 
 type Kind = "drawdown" | "window" | "bigWeek" | "rules";
 
@@ -50,6 +51,7 @@ function Banner({
  * week (WB-05), and the if-then rule for a strong week (WB-06). Shows nothing when all is quiet.
  */
 export function RuleBanners({ show }: { show: Kind[] }) {
+  const redact = useRedact();
   const accounts = useSearchParams().get("accounts");
   const { data } = useRulebook(accounts && !accounts.includes(",") ? accounts : null);
   if (!data) return null;
@@ -63,30 +65,31 @@ export function RuleBanners({ show }: { show: Kind[] }) {
           title={`Drawdown ${fmtPct(dd.ddPct)} of ${fmtPct(rb.maxDrawdownPct ?? 0)}`}
           href="/rules#WB-03"
         >
-          <p>{dd.message}</p>
+          <p>{redact(dd.message)}</p>
         </Banner>
       )}
       {show.includes("window") && status.window.active && (
-        <Banner tone="warn" title={status.window.message} href="/rules#WB-05">
+        <Banner tone="warn" title={redact(status.window.message)} href="/rules#WB-05">
           {status.window.reference !== null && status.window.allowed !== null && (
             <p>
-              Reference risk ${Math.round(status.window.reference)}, up to $
-              {Math.round(status.window.allowed)} per trade in this window.
+              {redact(
+                `Reference risk $${Math.round(status.window.reference)}, up to $${Math.round(status.window.allowed)} per trade in this window.`,
+              )}
             </p>
           )}
           {status.window.warnings.map((w) => (
-            <p key={w}>{w}</p>
+            <p key={w}>{redact(w)}</p>
           ))}
         </Banner>
       )}
       {show.includes("bigWeek") && status.bigWeek && (
-        <Banner tone="warn" title={status.bigWeek} href="/rules#WB-05">
+        <Banner tone="warn" title={redact(status.bigWeek)} href="/rules#WB-05">
           <p>Strong weeks are when size creeps up.</p>
         </Banner>
       )}
       {show.includes("rules") && status.weekGainActive && status.rules.weekGain && (
         <Banner tone="warn" title="Strong week" href="/rules#WB-06">
-          <p>Your rule: {status.rules.weekGain}</p>
+          <p>Your rule: {redact(status.rules.weekGain)}</p>
         </Banner>
       )}
     </>

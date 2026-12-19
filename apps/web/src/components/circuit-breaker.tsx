@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { OctagonAlert, Pencil, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { MonetaryValue } from "@/components/privacy";
+import { MonetaryValue, MonetaryField } from "@/components/privacy";
 import type { BreakerAlert, BreakerLimits } from "@/lib/circuit-breaker";
 import { postJson, useApi } from "@/lib/use-api";
 import { cn, fmtMoney, pnlClass } from "@/lib/utils";
+import { useRedact } from "@/lib/use-money";
 
 interface Status {
   limits: BreakerLimits;
@@ -25,6 +26,7 @@ interface Status {
  * a tripped breaker is shown, as a banner.
  */
 export function CircuitBreaker({ panel = false }: { panel?: boolean }) {
+  const redact = useRedact();
   const accounts = useSearchParams().get("accounts");
   const { data, refresh } = useApi<Status>(
     `/api/circuit-breaker${accounts ? `?accounts=${encodeURIComponent(accounts)}` : ""}`,
@@ -42,7 +44,7 @@ export function CircuitBreaker({ panel = false }: { panel?: boolean }) {
       <ul className="mt-1 space-y-0.5">
         {data.alerts.map((a) => (
           <li key={a.kind}>
-            {a.message}
+            {redact(a.message)}
             {a.rule && <span className="block text-muted-foreground">Your rule: {a.rule}</span>}
           </li>
         ))}
@@ -80,7 +82,7 @@ export function CircuitBreaker({ panel = false }: { panel?: boolean }) {
                   {(data.dailyLossToday ?? limits.dailyLoss) ? (
                     <span className="text-muted-foreground">
                       {" "}
-                      / -${data.dailyLossToday ?? limits.dailyLoss}
+                      / <MonetaryValue>-${data.dailyLossToday ?? limits.dailyLoss}</MonetaryValue>
                     </span>
                   ) : null}
                 </span>
@@ -132,23 +134,31 @@ function LimitsForm({ limits, onDone }: { limits: BreakerLimits; onDone: () => v
   const [dailyLoss, setDailyLoss] = useState(limits.dailyLoss?.toString() ?? "");
   const [error, setError] = useState("");
   const num = (s: string) => (s.trim() ? Number(s) : null);
-  const field = (label: string, value: string, set: (v: string) => void, hint: string) => (
+  const field = (
+    label: string,
+    value: string,
+    set: (v: string) => void,
+    hint: string,
+    sensitive = false,
+  ) => (
     <label className="flex items-center gap-1.5 text-meta text-muted-foreground">
       {label}
-      <input
-        inputMode="numeric"
-        value={value}
-        placeholder={hint}
-        onChange={(e) => set(e.target.value)}
-        className="h-8 w-20 rounded-md border bg-background px-2 font-mono text-body text-foreground"
-      />
+      <MonetaryField sensitive={sensitive}>
+        <input
+          inputMode="numeric"
+          value={value}
+          placeholder={hint}
+          onChange={(e) => set(e.target.value)}
+          className="h-8 w-20 rounded-md border bg-background px-2 font-mono text-body text-foreground"
+        />
+      </MonetaryField>
     </label>
   );
   return (
     <>
       {field("Stop after streak of", streak, setStreak, "3")}
       {field("Max trades / day", maxTrades, setMaxTrades, "none")}
-      {field("Daily loss limit $", dailyLoss, setDailyLoss, "none")}
+      {field("Daily loss limit $", dailyLoss, setDailyLoss, "none", true)}
       <Button
         size="sm"
         onClick={async () => {

@@ -9,7 +9,7 @@ import {
   pointValue,
   type PlanStatus,
 } from "@/lib/trade-plan";
-import { cn, fmtMoney, fmtNumber, pnlClass } from "@/lib/utils";
+import { cn, fmtNumber, pnlClass } from "@/lib/utils";
 import { CircuitBreaker } from "@/components/circuit-breaker";
 import { NewsWeekBar } from "@/components/news-week";
 import { PlanOutcome } from "./plan-outcome";
@@ -17,6 +17,7 @@ import { STATUS_FRAME, STATUS_STYLE } from "./status";
 import { StatusIcon } from "./status-icon";
 import { PlanRules } from "./plan-rules";
 import type { PlanListItem, Playbook } from "./types";
+import { useMoney } from "@/lib/use-money";
 
 const TABS: { value: PlanStatus | "all"; label: string }[] = [
   { value: "planned", label: PLAN_STATUS_LABEL.planned },
@@ -167,6 +168,7 @@ function PlanCard({
   onOpen: () => void;
   onChanged: () => void;
 }) {
+  const money = useMoney();
   const m = planMetrics(plan, perPoint);
   const long = plan.direction === "long";
   const thesis = plan.thesis.replace(/[#*_>`[\]]/g, "").trim();
@@ -255,7 +257,7 @@ function PlanCard({
             <div className="mt-auto flex items-center gap-3 border-t pt-2 font-mono text-meta tabular-nums">
               <span>{m.rr === null ? "–" : `${fmtNumber(m.rr, 2)}R`}</span>
               <span className="text-muted-foreground">
-                risk {m.riskUsd === null ? "–" : fmtMoney(m.riskUsd).replace("+", "")}
+                risk {m.riskUsd === null ? "–" : money(m.riskUsd).replace("+", "")}
               </span>
               {plan.status === "planned" && rules.length > 0 && (
                 <span className="ml-auto text-muted-foreground">
@@ -263,7 +265,7 @@ function PlanCard({
                 </span>
               )}
               {pnl !== null && (
-                <span className={cn("ml-auto font-semibold", pnlClass(pnl))}>{fmtMoney(pnl)}</span>
+                <span className={cn("ml-auto font-semibold", pnlClass(pnl))}>{money(pnl)}</span>
               )}
               {plan.followedPlan !== null && (
                 <span className={plan.followedPlan ? "text-profit-text" : "text-loss-text"}>

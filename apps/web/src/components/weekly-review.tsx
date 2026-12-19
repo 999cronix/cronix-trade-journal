@@ -8,9 +8,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { postJson } from "@/lib/use-api";
 import { MentorSources } from "./mentor-sources";
 import { BestExecutionCard, ReflectionCard } from "./reflection-card";
+import { useRedact } from "@/lib/use-money";
 
 /** Plan discipline → a grounded review of the last 7 days with one task for next week. */
 export function WeeklyReview() {
+  const redact = useRedact();
   const accounts = useSearchParams().get("accounts") ?? undefined;
   const [result, setResult] = useState<{
     review: string;
@@ -51,7 +53,7 @@ export function WeeklyReview() {
           {error && <p className="text-danger-text">{error}</p>}
           {result ? (
             <>
-              <p className="whitespace-pre-wrap leading-relaxed">{result.review}</p>
+              <p className="whitespace-pre-wrap leading-relaxed">{redact(result.review)}</p>
               <p className="mt-2 text-meta text-muted-foreground">
                 {result.unverified.length ? (
                   <span className="inline-flex items-center gap-1">

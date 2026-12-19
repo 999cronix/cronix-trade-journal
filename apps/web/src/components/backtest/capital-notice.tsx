@@ -2,8 +2,9 @@
 
 import type { ContractCode } from "@/lib/backtest";
 import type { Affordability } from "@/lib/backtest-sizing";
-import { fmtMoney } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { useMoney } from "@/lib/use-money";
+import { usePrivacy } from "@/components/privacy";
 
 type Unaffordable = Extract<Affordability, { ok: false }>;
 
@@ -23,7 +24,9 @@ export function CapitalNotice({
   disabled: boolean;
   onPickContract: (code: ContractCode) => void;
 }) {
-  const money = (value: number) => fmtMoney(value).replace("+", "");
+  const format = useMoney();
+  const hidden = usePrivacy();
+  const money = (value: number) => format(value).replace("+", "");
   const { micro } = info;
   return (
     <div role="alert" className="rounded-lg border border-loss/50 bg-loss/10 p-3 text-meta">
@@ -44,8 +47,8 @@ export function CapitalNotice({
         </Button>
       )}
       <p className="mt-2">
-        Oder Kapital ≥ {info.neededCapital.toLocaleString("de-DE")} $ bzw. Hebel ≥{" "}
-        {info.neededLeverage.toLocaleString("de-DE")}× einstellen.
+        Oder Kapital ≥ {hidden ? "••••" : `${info.neededCapital.toLocaleString("de-DE")} $`} bzw.
+        Hebel ≥ {hidden ? "••••" : info.neededLeverage.toLocaleString("de-DE")}× einstellen.
       </p>
     </div>
   );

@@ -1,13 +1,14 @@
 "use client";
 import { ArrowDown, ArrowUp, Check, ChevronDown } from "lucide-react";
 import { splitTargets, type ContractSpec, type Direction, type OrderType } from "@/lib/backtest";
-import { cn, fmtMoney } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { SetupTag } from "./deliberate-practice-bar";
 import { Field, fmtPx, num, Segmented, ToolbarButton } from "./panel-parts";
 import { TargetLadder } from "./target-ladder";
+import { useMoney } from "@/lib/use-money";
 
 /** Buy / Sell tiles above the ticket, TradingView order-panel style. */
 export function OrderSideToggle({
@@ -159,6 +160,7 @@ export function OrderTicketPanel({
   onReseed: () => void;
   onPlace: () => void;
 }) {
+  const money = useMoney();
   return (
     <div className="space-y-3 px-3 pb-3">
       <SetupTag
@@ -307,7 +309,7 @@ export function OrderTicketPanel({
         <div className="rounded-lg bg-muted px-3 py-1.5">
           <div className="text-meta text-muted-foreground">Risiko</div>
           <div className="font-mono text-body tabular-nums text-loss-text">
-            {ticketRisk ? fmtMoney(-ticketRisk) : "–"}
+            {ticketRisk ? money(-ticketRisk) : "–"}
           </div>
         </div>
       </div>

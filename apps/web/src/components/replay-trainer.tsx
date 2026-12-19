@@ -54,7 +54,7 @@ import { createLiveStore, useStableHandlers } from "@/hooks/use-live-store";
 import { hasUnsavedTrade } from "@/hooks/use-leave-guard";
 import { chartDescription, chartLabel } from "./backtest/chart-a11y";
 import { useConfirm } from "@/components/ui/use-confirm";
-import { cn, fmtMoney } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { postJson, useApi } from "@/lib/use-api";
 import { Input } from "@/components/ui/input";
 import {
@@ -110,6 +110,8 @@ import {
   orderLabel,
   PendingOrderPanel,
 } from "./backtest/positions-and-history-panel";
+import { useMoney } from "@/lib/use-money";
+import { MonetaryField, usePrivacy } from "@/components/privacy";
 
 const FORWARD_DAYS = 6; // replay window ahead of the head; extended automatically at its end
 const CTX_DAYS = 90; // history behind the head — enough for 1d candles and HTF levels
@@ -203,6 +205,11 @@ export function ReplayTrainer({
   /** Saves contract / capital / leverage / risk changes made in the panel. */
   onSettings: (change: SessionSettingsChange) => void;
 }) {
+  const format = useMoney();
+  const privacy = usePrivacy();
+  // chart overlays are built from callbacks bound at mount, so they read the ref
+  const privacyRef = useRef(privacy);
+  privacyRef.current = privacy;
   const symbol = session.symbol;
   const spec = CONTRACTS[session.contract];
   const rt = (price: number) => roundTick(price, spec.tick);
@@ -1383,6 +1390,7 @@ export function ReplayTrainer({
           rewardUsd: tp1Of(p) ? Math.abs(tp1Of(p)! - p.entry) * spec.pointValue * tp1Qty(p) : 0,
           tpName: tp1Name(p),
           openUsd: pts * spec.pointValue * p.contracts,
+          hideMoney: privacyRef.current,
           rr: r0 && tp1Of(p) ? Math.abs(tp1Of(p)! - p.entry) / r0 : 0,
         },
       };
@@ -1398,6 +1406,7 @@ export function ReplayTrainer({
           contracts: o.contracts,
           candles: boxWidthRef.current,
           pending: orderLabel(o.dir, o.type),
+          hideMoney: privacyRef.current,
           riskUsd: Math.abs(o.price - o.sl) * spec.pointValue * o.contracts,
           rewardUsd: tp1Of(o) ? Math.abs(tp1Of(o)! - o.price) * spec.pointValue * tp1Qty(o) : 0,
           tpName: tp1Name(o),
@@ -1459,7 +1468,7 @@ export function ReplayTrainer({
           filled: !!t.filled,
           // later targets fade like in the panel's ladder
           alpha: i === 1 ? 0.78 : 0.62,
-          label: `${t.filled ? "✓ " : ""}TP${i + 1} · ${t.pct} % · ${rOf(t.price)} · +$${money.toFixed(2)}`,
+          label: `${t.filled ? "✓ " : ""}TP${i + 1} · ${t.pct} % · ${rOf(t.price)} · ${privacyRef.current ? "••••" : `+$${money.toFixed(2)}`}`,
         },
         lock: !!t.filled,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1491,6 +1500,11 @@ export function ReplayTrainer({
     });
     drawTargets();
   }
+  // the labels are painted on the canvas: repaint them when privacy changes
+  useEffect(() => {
+    if (boxIdRef.current) syncBox();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [privacy]);
   function clearBox() {
     if (chartRef.current && boxIdRef.current)
       chartRef.current.removeOverlay({ id: boxIdRef.current });
@@ -1863,7 +1877,7 @@ export function ReplayTrainer({
       return "Die Anteile der Ziele müssen über 0 % liegen und zusammen höchstens 100 % ergeben.";
     const max = maxQty(entry);
     if (max < spec.step)
-      return `Kapital × Hebel reicht nicht für ${spec.step} ${session.contract} (Wert ${fmtMoney(entry * spec.pointValue * spec.step).replace("+", "")}) – Hebel erhöhen${spec.step === 1 ? " oder Micro wählen" : ""}.`;
+      return `Kapital × Hebel reicht nicht für ${spec.step} ${session.contract} (Wert ${format(entry * spec.pointValue * spec.step).replace("+", "")}) – Hebel erhöhen${spec.step === 1 ? " oder Micro wählen" : ""}.`;
     const qty = qtyIn.trim() ? floorStep(num(qtyIn), spec.step) : autoQty(entry, sl);
     if (qty > max) return `Maximal ${max} ${session.contract} bei Hebel ${session.leverage}×.`;
     if (!(qty > 0))
@@ -2937,18 +2951,20 @@ function AccountSettingsImpl({
       <div className="grid grid-cols-3 gap-1.5">
         {fields.map(([key, label, value]) => (
           <Field key={key} label={label}>
-            <Input
-              key={`${key}${value}`}
-              defaultValue={String(value)}
-              inputMode="decimal"
-              className="h-8 px-2 font-mono text-body"
-              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-              onBlur={(e) => {
-                const v = num(e.target.value);
-                if (v > 0 && v !== value) onSettings({ [key]: v });
-                else e.target.value = String(value);
-              }}
-            />
+            <MonetaryField sensitive={key === "startBalance"}>
+              <Input
+                key={`${key}${value}`}
+                defaultValue={String(value)}
+                inputMode="decimal"
+                className="h-8 px-2 font-mono text-body"
+                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                onBlur={(e) => {
+                  const v = num(e.target.value);
+                  if (v > 0 && v !== value) onSettings({ [key]: v });
+                  else e.target.value = String(value);
+                }}
+              />
+            </MonetaryField>
           </Field>
         ))}
       </div>

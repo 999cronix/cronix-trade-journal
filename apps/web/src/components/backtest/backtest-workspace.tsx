@@ -9,7 +9,7 @@ import { FilterBar } from "@/components/filter-bar";
 import { ReplayTrainer, type SessionSettingsChange } from "@/components/replay-trainer";
 import { Button } from "@/components/ui/button";
 import { strategyReport } from "@/lib/backtest";
-import { cn, fmtMoney, fmtPercent, pnlClass } from "@/lib/utils";
+import { cn, fmtPercent, pnlClass } from "@/lib/utils";
 import { postJson, useApi } from "@/lib/use-api";
 import { purgeDrawings, removeDrawings } from "./drawings";
 import { BLIND_KEY } from "@/lib/backtest-practice";
@@ -23,11 +23,13 @@ import type {
   BacktestTrade,
   ClosedTradeInput,
 } from "./types";
+import { useMoney } from "@/lib/use-money";
 
 type Settings = SessionSettingsChange;
 
 /** Backtest page: start screen without ?session, otherwise the replay + strategy report. */
 export function BacktestWorkspace() {
+  const money = useMoney();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -194,10 +196,10 @@ export function BacktestWorkspace() {
               </div>
               {session && (
                 <dl className="flex divide-x overflow-hidden rounded-lg border bg-card">
-                  <Kpi label="Kontostand" value={fmtMoney(report.endBalance).replace("+", "")} />
+                  <Kpi label="Kontostand" value={money(report.endBalance).replace("+", "")} />
                   <Kpi
                     label="Netto-P&L"
-                    value={`${fmtMoney(report.all.netPnl)} (${fmtPercent(report.returnPct, 2)})`}
+                    value={`${money(report.all.netPnl)} (${fmtPercent(report.returnPct, 2)})`}
                     tone={report.all.netPnl}
                   />
                   <Kpi label="Trades" value={String(report.all.trades)} />
