@@ -23,7 +23,7 @@ beforeAll(() => {
       ["a", "b"].map((id) => ({
         id,
         name: id,
-        kind: "live" as const,
+        kind: "manual" as const,
         broker: "x",
         currency: "USD",
         createdAt: now,
